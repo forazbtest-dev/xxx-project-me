@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}السجل الأمني{% endblock %}
+{% block content %}
+<h1>السجل الأمني</h1>
+<p class="muted">آخر 300 حدث: تسجيلات الدخول (الناجحة والفاشلة) وكل عمليات الأدمن الحساسة. راجعه دورياً، وأي محاولات دخول فاشلة كتيرة على نفس الرقم تستاهل انتباه.</p>
+<div class="card table-wrap" data-region="audit"><table>
+  <thead><tr><th>الوقت</th><th>الحدث</th><th>المستخدم</th><th>التفاصيل</th><th>IP</th></tr></thead>
+  <tbody>{% for a in rows %}
+    <tr><td>{{ a.created_at | dt }}</td><td><span class="badge {{ 'b-rejected' if a.action == 'login_fail' else 'b-delivered' }}">{{ a.action }}</span></td>
+      <td>{{ a.name or '—' }}{% if a.phone %} <bdi class="muted small">{{ a.phone }}</bdi>{% endif %}</td><td><bdi>{{ a.detail }}</bdi></td><td><bdi>{{ a.ip }}</bdi></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">لا أحداث.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

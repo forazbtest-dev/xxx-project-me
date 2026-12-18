@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}الدردشات{% endblock %}
+{% block content %}
+<h1>💬 الدردشات</h1>
+<div data-region="chats-list">
+{% for r in rows %}
+<a class="card chat-row {{ 'unread' if r.last_msg_id > r.my_read }}" href="{{ url_for('chat.room', cid=r.id) }}">
+  <div class="store-ico">{{ {'restaurant':'🍴','pharmacy':'💊','market':'🛒'}.get(r.store_type,'👤') if me.role == 'customer' else '👤' }}</div>
+  <div class="chat-row-main">
+    <div class="between"><strong>{{ r.other_name }}</strong><time class="small muted">{{ r.created_at | hm if r.created_at else '' }}</time></div>
+    <p class="small muted clip">
+      {% if not r.kind %}ابدأ المحادثة{% elif r.kind == 'invoice' %}🧾 فاتورة {{ r.amount | money }}{% elif r.kind == 'image' %}📷 صورة {{ r.body }}{% else %}{{ r.body }}{% endif %}
+    </p>
+  </div>
+  {% if r.last_msg_id > r.my_read %}<span class="dot" aria-label="رسالة جديدة"></span>{% endif %}
+</a>
+{% else %}
+<div class="card notice"><p>مفيش دردشات لسه.</p>
+  <p class="small muted">{{ 'اختار صيدلية أو سوبر ماركت من الرئيسية وابدأ تتكلم معاهم.' if me.role == 'customer' else 'لما عميل يبدأ معاك دردشة هتظهر هنا.' }}</p></div>
+{% endfor %}
+</div>
+{% endblock %}

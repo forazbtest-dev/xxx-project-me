@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}طلبات السحب{% endblock %}
+{% block content %}
+<h1>طلبات سحب المتاجر</h1>
+<div class="chips">
+  {% for s, l in [('pending','قيد المراجعة'),('approved','المقبولة'),('rejected','المرفوضة'),('all','الكل')] %}
+  <a class="chip {{ 'on' if status == s }}" href="{{ url_for('admin.withdrawals', status=s) }}">{{ l }}</a>{% endfor %}
+</div>
+<div data-region="withdrawals">
+{% for w in rows %}
+<article class="card">
+  <div class="between"><strong>طلب #{{ w.id }} · {{ w.name }} ({{ w.store_type | type_ar }})</strong>{{ badge(w.status) }}</div>
+  <p class="small muted"><bdi>{{ w.phone }}</bdi> · {{ w.created_at | dt }}</p>
+  <p class="balbox">💰 الرصيد الفعلي للمتجر وقت الطلب: <strong>{{ w.balance_before | money if w.balance_before is not none else '—' }}</strong>
+    · رصيده الحالي: <strong>{{ w.current_balance | money }}</strong></p>
+  <p>المبلغ: <strong>{{ w.amount | money }}</strong> · {{ w.method | pay_ar }} · الحساب: <bdi class="num">{{ w.account }}</bdi></p>
+  {% if w.admin_note %}<p class="small muted">ملاحظة: {{ w.admin_note }}</p>{% endif %}
+  {% if w.status == 'pending' %}
+  <form method="post" action="{{ url_for('admin.withdrawal_action', wid=w.id, action='approve') }}" class="inline-form">
+    {{ csrf_field() }}<label>ملاحظة (مثلاً رقم العملية)<input name="note" maxlength="200"></label>
+    <button class="btn btn-sm" type="submit" data-confirm="أكدت إنك حوّلت المبلغ؟">تم التحويل · قبول</button>
+  </form>
+  <form method="post" action="{{ url_for('admin.withdrawal_action', wid=w.id, action='reject') }}" class="inline-form">
+    {{ csrf_field() }}<label>سبب الرفض<input name="note" maxlength="200"></label>
+    <button class="btn btn-danger btn-sm" type="submit">رفض وإرجاع المبلغ</button>
+  </form>
+  {% endif %}
+</article>
+{% else %}<p class="muted">مفيش طلبات.</p>{% endfor %}
+</div>
+{% endblock %}

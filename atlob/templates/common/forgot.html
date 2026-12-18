@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}استعادة كلمة السر{% endblock %}
+{% block content %}
+<section class="auth card">
+  {% if step == 'admin-code' %}
+    <h1>تحقق Google Authenticator</h1>
+    <p class="muted">تم التعرف على حساب أدمن. اكتب الرمز الظاهر في تطبيق Google Authenticator لإثبات هويتك.</p>
+    <form method="post" data-nolive novalidate>
+      {{ csrf_field() }}<input type="hidden" name="step" value="admin-code">
+      <label>رمز التحقق
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" required autofocus>
+      </label>
+      <button class="btn btn-block" type="submit">التحقق من الهوية</button>
+    </form>
+  {% elif step == 'admin-password' %}
+    <h1>تعيين كلمة سر الأدمن</h1>
+    <p class="muted">تم التحقق من رقم الأدمن ورمز المصادقة. اختار كلمة سر جديدة خلال 5 دقائق.</p>
+    <form method="post" data-nolive novalidate>
+      {{ csrf_field() }}<input type="hidden" name="step" value="admin-password">
+      <label>كلمة السر الجديدة<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label>تأكيد كلمة السر<input name="password2" type="password" required maxlength="128" autocomplete="new-password"></label>
+      <button class="btn btn-block" type="submit">حفظ كلمة السر</button>
+    </form>
+  {% else %}
+    <h1>نسيت كلمة السر؟</h1>
+    <p class="muted">اكتب رقم موبايلك. لو الحساب عميل أو متجر، الإدارة هتراجع الطلب وتتواصل معاك. ولو الحساب أدمن، هنتأكد من الرقم وبعدها نطلب رمز Google Authenticator.</p>
+    <form method="post" data-nolive novalidate>
+      {{ csrf_field() }}<input type="hidden" name="step" value="phone">
+      <label>رقم الموبايل
+        <input name="phone" type="tel" inputmode="numeric" placeholder="01012345678" required maxlength="20" autocomplete="username">
+      </label>
+      <button class="btn btn-block" type="submit">متابعة</button>
+    </form>
+  {% endif %}
+  <p class="center"><a href="{{ url_for('auth.login') }}">الرجوع لتسجيل الدخول</a></p>
+</section>
+{% endblock %}

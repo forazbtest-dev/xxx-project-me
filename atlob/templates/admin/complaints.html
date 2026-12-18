@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}الشكاوى{% endblock %}
+{% block content %}
+<h1>الشكاوى</h1>
+<div class="chips">
+  {% for s, l in [('open','المفتوحة'),('closed','المغلقة'),('all','الكل')] %}
+  <a class="chip {{ 'on' if status == s }}" href="{{ url_for('admin.complaints', status=s) }}">{{ l }}</a>{% endfor %}
+</div>
+<div data-region="complaints">
+{% for c in rows %}
+<article class="card">
+  <div class="between"><strong>{{ c.subject }}</strong>{{ badge(c.status) }}</div>
+  <p class="small muted">{{ 'متجر' if c.role == 'store' else 'عميل' }}: {{ c.name }} · <bdi>{{ c.phone }}</bdi> · {{ c.created_at | dt }}</p>
+  {% if c.order_id %}<p class="small"><a href="{{ url_for('common.order_view', oid=c.order_id) }}">🧾 الطلب #{{ c.order_id }}</a></p>{% endif %}
+  <p>{{ c.body }}</p>
+  <form method="post" action="{{ url_for('admin.complaints', status=status) }}">
+    {{ csrf_field() }}<input type="hidden" name="id" value="{{ c.id }}">
+    <label>الرد<textarea name="reply" rows="2" maxlength="1500">{{ c.admin_reply }}</textarea></label>
+    <div class="actions">
+      <button class="btn btn-sm" type="submit" name="close" value="0">حفظ الرد</button>
+      <button class="btn btn-ghost btn-sm" type="submit" name="close" value="1">رد وإغلاق</button>
+    </div>
+  </form>
+</article>
+{% else %}<p class="muted">مفيش شكاوى.</p>{% endfor %}
+</div>
+{% endblock %}

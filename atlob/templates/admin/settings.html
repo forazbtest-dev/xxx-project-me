@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}الإعدادات{% endblock %}
+{% block content %}
+<h1>أرقام استلام الشحن</h1>
+<p class="muted">الأرقام دي بتظهر للعميل لما يدوس على أيقونة طريقة الدفع في صفحة المحفظة. سيب الخانة فاضية لو الطريقة مش متاحة.</p>
+<section class="card">
+  <form method="post">
+    {{ csrf_field() }}
+    {% for k, v in PAYMENT_METHODS %}
+    <label>{{ v }}<input name="pay_{{ k }}" value="{{ vals.get('pay_' ~ k, '') }}" maxlength="60" inputmode="text"></label>
+    {% endfor %}
+    <button class="btn" type="submit">حفظ</button>
+  </form>
+</section>
+{% endblock %}

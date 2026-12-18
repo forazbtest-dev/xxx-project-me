@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}طلبات المتاجر{% endblock %}
+{% block content %}
+<h1>طلبات تسجيل المطاعم</h1>
+<div class="chips">
+  <a class="chip {{ 'on' if status == 'pending' }}" href="{{ url_for('admin.applications', status='pending') }}">قيد المراجعة</a>
+  <a class="chip {{ 'on' if status == 'rejected' }}" href="{{ url_for('admin.applications', status='rejected') }}">المرفوضة</a>
+</div>
+<div data-region="applications">
+{% for u in rows %}
+<article class="card">
+  <div class="between"><strong>{{ u.name }}</strong><span class="tag-inline">{{ u.store_type | type_ar }}</span></div>
+  <p class="small muted">📞 <bdi>{{ u.phone }}</bdi> · 📍 {{ u.address }} · {{ u.created_at | dt }}</p>
+  <p class="small">✅ وافق على الإقرار: {{ u.terms_at | dt if u.terms_at else '—' }}</p>
+  <div class="actions">
+    {% if status == 'pending' %}
+    <form method="post" action="{{ url_for('admin.application_action', uid=u.id, action='approve') }}" data-confirm="تقبل المتجر ده؟">{{ csrf_field() }}<button class="btn btn-sm" type="submit">✓ قبول</button></form>
+    <form method="post" action="{{ url_for('admin.application_action', uid=u.id, action='reject') }}" data-confirm="ترفض طلب التسجيل؟">{{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">رفض</button></form>
+    {% else %}
+    <form method="post" action="{{ url_for('admin.application_action', uid=u.id, action='approve') }}" data-confirm="تقبل المتجر ده؟">{{ csrf_field() }}<button class="btn btn-sm" type="submit">✓ قبول</button></form>
+    {% endif %}
+  </div>
+</article>
+{% else %}<p class="muted">مفيش طلبات.</p>{% endfor %}
+</div>
+{% endblock %}

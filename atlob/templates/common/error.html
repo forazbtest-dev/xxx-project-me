@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="auth card center">
+  <h1>{{ code }}</h1>
+  <h2>{{ title }}</h2>
+  <p class="muted">{{ msg }}</p>
+  <a class="btn" href="{{ url_for('index') }}">الرجوع للرئيسية</a>
+</section>
+{% endblock %}

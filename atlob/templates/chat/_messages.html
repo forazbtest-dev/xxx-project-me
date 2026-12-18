@@ -1,0 +1,46 @@
+{% if more %}<button type="button" class="btn btn-ghost btn-sm older" data-before="{{ msgs[0].id }}">⬆ رسائل أقدم</button>{% endif %}
+{% for m in msgs %}{% set mine = m.sender_id == me.id %}
+<div class="msg {{ 'mine' if mine else 'theirs' }} k-{{ m.kind }}" id="m{{ m.id }}">
+  {% if m.kind == 'invoice' %}{% set v = inv(m) %}
+  <div class="invoice st-{{ m.status }}">
+    <div class="inv-head">🧾 فاتورة · {{ chat.store_name }}</div>
+    <a class="cimg" href="{{ url_for('chat.chat_image', name=m.image) }}" target="_blank" rel="noopener"><img src="{{ url_for('chat.chat_image', name=m.image) }}" alt="صورة الفاتورة" loading="lazy" decoding="async"></a>
+    <div class="inv-amount">{{ m.amount | money }}</div>
+    {% if m.body %}<p class="inv-note">{{ m.body }}</p>{% endif %}
+    {% if m.status == 'pending' %}
+      {% if me.role == 'customer' %}
+      <dl class="inv-sum">
+        <dt>قيمة الفاتورة</dt><dd>{{ m.amount | money }}</dd>
+        <dt>رسوم الخدمة ({{ CUSTOMER_FEE_PCT }}%)</dt><dd>{{ v.fee | money }}</dd>
+        <dt>الإجمالي اللي هيتخصم</dt><dd><strong>{{ v.total | money }}</strong></dd>
+        <dt>رصيد محفظتك</dt><dd class="{{ 'bal-ok' if v.enough else 'bal-low' }}">{{ chat.customer_balance | money }}</dd>
+      </dl>
+      {% if v.enough %}
+      <div class="inv-actions">
+        <form class="inv-form" method="post" action="{{ url_for('chat.invoice_action', cid=chat.id, mid=m.id, action='pay') }}" data-nolive data-confirm="هيتخصم {{ v.total | money }} من محفظتك. تأكيد؟">{{ csrf_field() }}<button class="btn" type="submit">✓ تأكيد ودفع</button></form>
+        <form class="inv-form" method="post" action="{{ url_for('chat.invoice_action', cid=chat.id, mid=m.id, action='cancel') }}" data-nolive data-confirm="ترفض الفاتورة دي؟">{{ csrf_field() }}<button class="btn btn-ghost" type="submit">رفض</button></form>
+      </div>
+      {% else %}
+      <p class="bal-low small">رصيدك مش كفاية (ناقص {{ (v.total - chat.customer_balance) | money }}).</p>
+      <div class="inv-actions">
+        <a class="btn" href="{{ url_for('shop.wallet_page') }}">اشحن المحفظة</a>
+        <form class="inv-form" method="post" action="{{ url_for('chat.invoice_action', cid=chat.id, mid=m.id, action='cancel') }}" data-nolive data-confirm="ترفض الفاتورة دي؟">{{ csrf_field() }}<button class="btn btn-ghost" type="submit">رفض</button></form>
+      </div>
+      {% endif %}
+      {% else %}
+      <p class="muted small">⏳ مستنية تأكيد العميل</p>
+      <form class="inv-form" method="post" action="{{ url_for('chat.invoice_action', cid=chat.id, mid=m.id, action='cancel') }}" data-nolive data-confirm="تلغي الفاتورة؟">{{ csrf_field() }}<button class="btn btn-ghost btn-sm" type="submit">إلغاء الفاتورة</button></form>
+      {% endif %}
+    {% elif m.status == 'paid' %}
+      <p class="inv-state ok">✅ اتدفعت{% if m.order_id %} · <a href="{{ url_for('common.order_view', oid=m.order_id) }}">طلب #{{ m.order_id }}</a>{% endif %}</p>
+    {% else %}
+      <p class="inv-state no">✖ ملغية</p>
+    {% endif %}
+  </div>
+  {% else %}
+    {% if m.image %}<a class="cimg" href="{{ url_for('chat.chat_image', name=m.image) }}" target="_blank" rel="noopener"><img src="{{ url_for('chat.chat_image', name=m.image) }}" alt="صورة" loading="lazy" decoding="async"></a>{% endif %}
+    {% if m.body %}<p class="mtext">{{ m.body }}</p>{% endif %}
+  {% endif %}
+  <time>{{ m.created_at | hm }}</time>
+</div>
+{% else %}<p class="muted center">ابدأ المحادثة… اكتب طلبك أو سؤالك.</p>{% endfor %}

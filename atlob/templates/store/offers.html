@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}العروض{% endblock %}
+{% block content %}
+<h1>العروض</h1>
+<section class="card">
+  <h2>إنشاء عرض جديد</h2>
+  {% if my_products | length < 2 %}
+    <p class="muted">محتاج منتجين على الأقل. <a href="{{ url_for('store.products') }}">أضف منتجاتك الأول</a> بصورها وأسعارها.</p>
+  {% else %}
+  <form method="post" enctype="multipart/form-data">
+    {{ csrf_field() }}
+    <div class="grid-3">
+      <label>اسم العرض<input name="name" required maxlength="80" placeholder="مثال: وجبة العيلة"></label>
+      <label>سعر العرض (جنيه)<input name="price" required inputmode="decimal" maxlength="10"></label>
+      <label>مدة العرض
+        <select name="days" required>{% for d in range(2, 8) %}<option value="{{ d }}">{{ d }} أيام</option>{% endfor %}</select>
+      </label>
+    </div>
+    <fieldset class="picklist">
+      <legend>اختار المنتجات (منتجين على الأقل)</legend>
+      {% for p in my_products %}
+      <label class="check"><input type="checkbox" name="products" value="{{ p.id }}"> {{ p.name }} <span class="muted small">— {{ p.price | money }}</span></label>
+      {% endfor %}
+      <p class="small muted">لو المنتج مش موجود هنا، <a href="{{ url_for('store.products') }}">أضفه من صفحة المنتجات</a> (بالصورة والسعر والاسم).</p>
+    </fieldset>
+    <label>صورة العرض (اختياري)<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <button class="btn" type="submit">نشر العرض</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card"><h2>عروضك</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>العرض</th><th>المنتجات</th><th>السعر</th><th>ينتهي</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>{% for o in offers %}
+      {% set live = o.is_active and o.ends_at > now %}
+      <tr><td>{{ o.name }}</td><td class="small">{{ o['items'] }}</td><td>{{ o.price | money }}</td><td>{{ o.ends_at | dt }}</td>
+        <td><span class="badge {{ 'b-accepted' if live else 'b-cancelled' }}">{{ 'شغال' if live else 'منتهي' }}</span></td>
+        <td>{% if live %}<form method="post" action="{{ url_for('store.end_offer', oid=o.id) }}" data-confirm="إنهاء العرض؟">{{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">إنهاء</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">مفيش عروض.</td></tr>{% endfor %}</tbody>
+  </table></div></section>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}إنشاء حساب{% endblock %}
+{% block content %}
+<section class="auth card">
+  <h1>إنشاء حساب جديد</h1>
+  <form method="post" data-nolive id="regform" novalidate>
+    {{ csrf_field() }}
+    <fieldset class="roles">
+      <legend>أنا</legend>
+      <label class="choice"><input type="radio" name="role" value="customer" {{ 'checked' if form.get('role','customer') == 'customer' }}><span>🛍️ عميل</span></label>
+      <label class="choice"><input type="radio" name="role" value="store" {{ 'checked' if form.get('role') == 'store' }}><span>🏪 مطعم / صيدلية / متجر</span></label>
+    </fieldset>
+    <label><span id="namelabel">الاسم</span>
+      <input name="name" value="{{ form.get('name','') }}" required maxlength="60" autocomplete="name">
+    </label>
+    <div id="storetype" class="hidden">
+      <label>نوع المتجر
+        <select name="store_type">
+          {% for k, v in STORE_TYPES %}<option value="{{ k }}" {{ 'selected' if form.get('store_type') == k }}>{{ v }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>رقم الموبايل
+      <input name="phone" type="tel" inputmode="numeric" value="{{ form.get('phone','') }}" placeholder="01012345678" required maxlength="20" autocomplete="username">
+    </label>
+    <label>العنوان
+      <input name="address" value="{{ form.get('address','') }}" required maxlength="200" autocomplete="street-address">
+    </label>
+    <label>كلمة السر <small class="muted">(8 على الأقل، حروف وأرقام)</small>
+      <input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+    </label>
+    <label>تأكيد كلمة السر
+      <input name="password2" type="password" required maxlength="128" autocomplete="new-password">
+    </label>
+    <div id="storeterms" class="hidden terms-box">
+      <p class="small muted">⏳ المطاعم مش بتتسجّل على طول؛ طلبك بيروح للإدارة وبتراجعه وبعدها تقدر تدخل.</p>
+      <details class="terms-peek">
+        <summary>📜 اقرأ إقرار والتزام البرنامج</summary>
+        <p class="small">البرنامج بيلتزم بالحفاظ على بياناتك وأموالك، وبيتحاسب على ده. <a href="{{ url_for('auth.agreement') }}" target="_blank" rel="noopener">اقرأ الإقرار كامل ← </a></p>
+      </details>
+      <label class="check"><input type="checkbox" name="agree" value="1" {{ 'checked' if form.get('agree') }}> <span>قرأت الإقرار وموافق عليه</span></label>
+    </div>
+    <button class="btn btn-block" type="submit" id="regbtn">إنشاء الحساب</button>
+  </form>
+  <p class="center muted">عندك حساب؟ <a href="{{ url_for('auth.login') }}">تسجيل الدخول</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import img %}
+{% block title %}المنتجات{% endblock %}
+{% block content %}
+<h1>المنتجات</h1>
+<section class="card">
+  <h2>إضافة منتج</h2>
+  <form method="post" enctype="multipart/form-data">
+    {{ csrf_field() }}
+    <div class="grid-3">
+      <label>الاسم<input name="name" required maxlength="80"></label>
+      <label>السعر (جنيه)<input name="price" required inputmode="decimal" maxlength="10" placeholder="مثال: 65"></label>
+      <label>القسم<select name="category" required>{% for k, v in CATEGORIES %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <label>وصف قصير (اختياري)<input name="description" maxlength="300"></label>
+    <label>صورة المنتج<input name="image" type="file" accept="image/png,image/jpeg,image/webp" required id="pimage"></label>
+    <img id="pimgprev" class="proofprev hidden" alt="معاينة صورة المنتج">
+    <button class="btn" type="submit">إضافة المنتج</button>
+  </form>
+</section>
+
+<section>
+  <div class="between"><h2>منتجاتك ({{ total }})</h2><a href="{{ url_for('store.offers') }}">إنشاء عرض 🔥</a></div>
+  <div class="grid">
+    {% for p in products %}
+    <article class="card product">
+      <div class="thumb">{{ img(p.image, p.name) }}</div>
+      <div class="pbody">
+        <h3>{{ p.name }}</h3>
+        <p class="small muted">{{ p.category | cat_ar }}</p>
+        <strong class="price">{{ p.price | money }}</strong>
+        <form method="post" action="{{ url_for('store.delete_product', pid=p.id) }}" data-confirm="تحذف المنتج ده؟ (أي عرض فيه هيتقفل)">
+          {{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">حذف</button>
+        </form>
+      </div>
+    </article>
+    {% else %}<p class="muted">لسه مضفتش منتجات.</p>{% endfor %}
+  </div>
+  {% if pages > 1 %}<nav class="pagination" aria-label="صفحات المنتجات">
+    {% for n in range(1, pages + 1) %}<a class="page-link {{ 'active' if n == page }}" href="{{ url_for('store.products', page=n) }}" aria-current="{{ 'page' if n == page else 'false' }}">{{ n }}</a>{% endfor %}
+  </nav>{% endif %}
+</section>
+{% endblock %}

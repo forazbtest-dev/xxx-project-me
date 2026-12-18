@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}المحفظة{% endblock %}
+{% block content %}
+<h1>المحفظة</h1>
+<section class="card balance-card" data-region="balance"><span class="muted">رصيدك الفعلي (المتاح للسحب)</span><strong class="big-num" id="wd-balance" data-balance="{{ me.balance }}">{{ me.balance | money }}</strong>
+  {% if held %}<p class="small">⏳ محجوز في طلبات سحب قيد المراجعة: <strong>{{ held | money }}</strong></p>{% endif %}
+  <p class="muted small">إيراد كل طلب بيدخل بعد التسليم، بعد خصم ضريبة {{ STORE_FEE_PCT }}%{% if me.store_type == 'restaurant' %} (ورسوم التوصيل بتتضاف ليك كاملة){% endif %}.</p></section>
+
+<section class="card">
+  <h2>طلب سحب</h2>
+  <form method="post" action="{{ url_for('store.withdraw') }}">
+    {{ csrf_field() }}
+    <div class="grid-3">
+      <label>طريقة الاستلام
+        <select name="method" required>{% for k, v in PAYMENT_METHODS %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>الرقم اللي هيتحوّل عليه<input name="account" required maxlength="60" inputmode="text" placeholder="01012345678"><small class="muted">رقم المحفظة أو الحساب لاستلام الفلوس</small></label>
+      <label>المبلغ (جنيه)<input id="wd-amount" name="amount" required inputmode="decimal" maxlength="12" placeholder="مثال: 500" autocomplete="off">
+        <small class="muted">أقل مبلغ {{ min_wd }} · <button type="button" class="linkbtn" id="wd-all" {{ 'disabled' if not can_withdraw }}>سحب كل الرصيد</button></small></label>
+    </div>
+    <p class="small muted" id="wd-after" aria-live="polite">الأدمن هيشوف رصيدك الفعلي <strong>{{ me.balance | money }}</strong> مع طلب السحب.</p>
+    <button class="btn" type="submit">إرسال طلب السحب</button>
+  </form>
+</section>
+
+<section class="card"><h2>طلبات السحب</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>المبلغ</th><th>الطريقة</th><th>الحساب</th><th>الحالة</th><th>التاريخ</th><th>ملاحظة</th></tr></thead>
+    <tbody>{% for w in wds %}<tr><td>{{ w.id }}</td><td>{{ w.amount | money }}</td><td>{{ w.method | pay_ar }}</td><td><bdi>{{ w.account }}</bdi></td><td>{{ badge(w.status) }}</td><td>{{ w.created_at | dt }}</td><td>{{ w.admin_note }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">مفيش طلبات سحب.</td></tr>{% endfor %}</tbody>
+  </table></div></section>
+
+<section class="card"><h2>حركة الرصيد</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>البيان</th><th>المبلغ</th><th>الرصيد بعدها</th><th>التاريخ</th></tr></thead>
+    <tbody>{% for t in txs %}<tr><td>{{ t.note or (t.kind | kind_ar) }}</td><td class="{{ 'pos' if t.amount > 0 else 'neg' }}">{{ t.amount | money }}</td><td>{{ t.balance_after | money }}</td><td>{{ t.created_at | dt }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">مفيش حركات.</td></tr>{% endfor %}</tbody>
+  </table></div></section>
+{% endblock %}

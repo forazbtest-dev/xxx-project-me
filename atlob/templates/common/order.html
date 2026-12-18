@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}فاتورة #{{ o.id }}{% endblock %}
+{% block content %}
+<section class="card invoice">
+  <header class="inv-head">
+    <div>
+      <h1>فاتورة طلب #{{ o.id }}</h1>
+      <p class="muted">{{ o.created_at | dt }} · {{ badge(o.status) }}</p>
+    </div>
+    <div class="inv-party">
+      <p><strong>المتجر:</strong> {{ o.store_name }}</p>
+      {% if me.role != 'customer' %}<p><strong>العميل:</strong> {{ o.customer_name }} · {{ o.customer_phone }}</p>{% endif %}
+      <p><strong>الاستلام:</strong> {{ '🚚 توصيل' if o.fulfillment == 'delivery' else '🏃 استلام من المطعم' }}</p>
+      <p><strong>العنوان:</strong> {{ o.address }}</p>
+      {% if o.note %}<p><strong>ملاحظة:</strong> {{ o.note }}</p>{% endif %}
+    </div>
+  </header>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>الصنف</th><th>السعر</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+    <tbody>
+    {% for it in items %}
+      <tr><td>{{ it.name }}{% if it.offer_id %} <span class="tag-inline">عرض</span>{% endif %}</td><td>{{ it.unit_price | money }}</td><td>{{ it.qty }}</td><td>{{ (it.unit_price * it.qty) | money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <dl class="totals">
+    <div><dt>المجموع</dt><dd>{{ o.subtotal | money }}</dd></div>
+    {% if me.role in ('customer', 'admin') %}
+    <div><dt>الضريبة ({{ CUSTOMER_FEE_PCT }}%)</dt><dd>{{ o.customer_fee | money }}</dd></div>
+    {% if o.fulfillment == 'delivery' %}<div><dt>التوصيل</dt><dd>{{ o.delivery_fee | money if o.delivery_fee else 'مجاناً' }}</dd></div>{% endif %}
+    <div class="grand"><dt>الإجمالي المدفوع</dt><dd>{{ o.total | money }}</dd></div>
+    {% endif %}
+    {% if me.role in ('store', 'admin') %}
+    <div><dt>ضريبة المتجر ({{ STORE_FEE_PCT }}%)</dt><dd>{{ o.store_fee | money }}</dd></div>
+    {% if me.role == 'store' and o.fulfillment == 'delivery' %}<div><dt>التوصيل (ليك)</dt><dd>{{ o.delivery_fee | money if o.delivery_fee else 'مجاناً' }}</dd></div>{% endif %}
+    <div class="grand"><dt>صافي إيراد المتجر</dt><dd>{{ (o.subtotal - o.store_fee + o.delivery_fee) | money }}</dd></div>
+    {% endif %}
+  </dl>
+  {% if me.role == 'customer' and o.status == 'pending' %}
+  <form method="post" action="{{ url_for('shop.cancel_order', oid=o.id) }}" data-confirm="هتلغي الطلب وتسترد فلوسك؟">
+    {{ csrf_field() }}<button class="btn btn-danger" type="submit">إلغاء الطلب</button>
+  </form>
+  {% endif %}
+  {% if me.role == 'customer' and o.status == 'delivered' %}
+  <p><a class="btn btn-ghost" href="{{ url_for('shop.store_page', store_id=o.store_id) }}">قيّم المتجر</a></p>
+  {% endif %}
+  {% if me.role in ('customer', 'store') %}
+  <section class="order-chat card" aria-label="المحادثة بين العميل والمتجر">
+    <div class="between"><h2>محادثة الطلب</h2><span class="muted small">العميل ↔ {{ o.store_name }}</span></div>
+    <div class="chat-messages" data-region="order-chat" aria-live="polite">
+      {% for m in messages %}
+        <article class="chat-message {{ 'mine' if m.sender_id == me.id else 'theirs' }}">
+          <div class="chat-meta"><strong>{{ 'أنت' if m.sender_id == me.id else m.sender_name }}</strong><time>{{ m.created_at | dt }}</time></div>
+          <p>{{ m.body }}</p>
+        </article>
+      {% else %}<p class="muted">لسه مفيش رسائل. ابعت أول رسالة بخصوص الطلب.</p>{% endfor %}
+    </div>
+    <form method="post" action="{{ url_for('common.order_message', oid=o.id) }}" class="chat-form">
+      {{ csrf_field() }}
+      <label class="sr-only" for="chat-body">اكتب رسالتك</label>
+      <textarea id="chat-body" name="body" rows="2" maxlength="800" placeholder="اكتب رسالتك..." required></textarea>
+      <button class="btn" type="submit">إرسال</button>
+    </form>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

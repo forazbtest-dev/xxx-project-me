@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}الإشعارات{% endblock %}
+{% block content %}
+<div class="between"><h1>الإشعارات</h1>
+  <div class="actions">
+    <button type="button" class="btn btn-ghost btn-sm hidden" id="enable-push">تفعيل إشعارات المتصفح</button>
+    <form method="post" action="{{ url_for('common.notif_read_all') }}">{{ csrf_field() }}<button class="btn btn-ghost btn-sm" type="submit">تحديد الكل كمقروء</button></form>
+  </div>
+</div>
+<div data-region="notifs">
+{% for n in rows %}
+<form method="post" action="{{ url_for('common.notif_open', nid=n.id) }}" class="notif {{ '' if n.is_read else 'unread' }}">
+  {{ csrf_field() }}
+  <button type="submit" class="notif-btn">
+    <span class="notif-ico">{{ {'order':'📦','wallet':'👛','complaint':'📝','offer':'🔥','rating':'⭐','reset':'🔑','admin':'🛎️'}.get(n.kind,'🔔') }}</span>
+    <span class="grow"><strong>{{ n.title }}</strong>{% if n.body %}<br><span class="muted small">{{ n.body }}</span>{% endif %}</span>
+    <span class="muted small">{{ n.created_at | dt }}</span>
+  </button>
+</form>
+{% else %}<div class="card center muted">مفيش إشعارات لحد دلوقتي.</div>{% endfor %}
+</div>
+{% endblock %}

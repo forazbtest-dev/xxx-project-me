@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}الأوردرات{% endblock %}
+{% block content %}
+<h1>الأوردرات</h1>
+<div class="chips">
+  <a class="chip {{ 'on' if not status }}" href="{{ url_for('store.orders') }}">الكل</a>
+  {% for s in ['pending','accepted','delivered','rejected','cancelled'] %}
+  <a class="chip {{ 'on' if status == s }}" href="{{ url_for('store.orders', status=s) }}">{{ s | status_ar }}</a>{% endfor %}
+</div>
+<div data-region="orders">
+{% for o in orders %}
+<article class="card">
+  <div class="between"><strong>طلب #{{ o.id }} <span class="tag-inline">{{ '🚚 توصيل' if o.fulfillment == 'delivery' else '🏃 استلام' }}</span></strong>{{ badge(o.status) }}</div>
+  <p class="small muted">{{ o.created_at | dt }} · {{ o.customer_name }} · {{ o.customer_phone }}</p>
+  <p>{{ o.address }}{% if o.note %}<br><span class="muted">ملاحظة: {{ o.note }}</span>{% endif %}</p>
+  <p>المجموع: <strong>{{ o.subtotal | money }}</strong> · ضريبة المتجر ({{ STORE_FEE_PCT }}%): {{ o.store_fee | money }} · {% if o.delivery_fee %}· توصيل: {{ o.delivery_fee | money }} {% endif %}· صافي: <strong>{{ (o.subtotal - o.store_fee + o.delivery_fee) | money }}</strong></p>
+  <div class="actions">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('common.order_view', oid=o.id) }}">التفاصيل</a>
+    {% if o.status == 'pending' %}
+      <form method="post" action="{{ url_for('store.order_action', oid=o.id, action='accept') }}">{{ csrf_field() }}<button class="btn btn-sm" type="submit">قبول</button></form>
+    {% endif %}
+    {% if o.status == 'accepted' %}
+      <form method="post" action="{{ url_for('store.order_action', oid=o.id, action='deliver') }}" data-confirm="تأكيد إن الطلب اتسلّم؟">{{ csrf_field() }}<button class="btn btn-sm" type="submit">تم التسليم</button></form>
+    {% endif %}
+    {% if o.status in ('pending','accepted') %}
+      <form method="post" action="{{ url_for('store.order_action', oid=o.id, action='reject') }}" data-confirm="هترفض الطلب وهيتسترد للعميل؟">{{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">رفض</button></form>
+    {% endif %}
+  </div>
+</article>
+{% else %}<p class="muted">مفيش أوردرات.</p>{% endfor %}
+</div>
+{% endblock %}

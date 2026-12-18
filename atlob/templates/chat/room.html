@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% set other = chat.customer_name if store else chat.store_name %}
+{% block title %}دردشة · {{ other }}{% endblock %}
+{% block content %}
+<section class="chatroom" id="chat-room" data-cid="{{ chat.id }}" data-rev="{{ chat.rev }}" data-store="{{ 1 if store else 0 }}">
+  <header class="card chat-head">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('chat.chats') }}" aria-label="رجوع">→</a>
+    <div class="chat-title"><strong>{{ other }}</strong>
+      <span class="muted small">{{ (chat.store_type | type_ar) if not store else 'عميل' }}</span></div>
+    {% if not store %}<a class="btn btn-ghost btn-sm" href="{{ url_for('shop.store_page', store_id=chat.store_id) }}">المتجر</a>{% endif %}
+  </header>
+
+  <div id="chat-msgs" class="chat-msgs" aria-live="polite">{{ html | safe }}</div>
+
+  <div class="chat-tools card">
+    {% if store %}
+    <form id="inv-panel" class="invoice-form hidden" method="post" action="{{ url_for('chat.invoice', cid=chat.id) }}" enctype="multipart/form-data" data-nolive>
+      {{ csrf_field() }}
+      <h3>🧾 رفع فاتورة للعميل</h3>
+      <div class="inv-row">
+        <label>قيمة الفاتورة (جنيه)<input name="amount" inputmode="decimal" placeholder="مثال: 185.50" required autocomplete="off"></label>
+        <label>صورة الفاتورة<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label>
+      </div>
+      <label>ملاحظة (اختياري)<input name="body" maxlength="300"></label>
+      <p class="muted small">هتوصل للعميل صورة الفاتورة وقيمتها ورصيد محفظته، ولما يضغط تأكيد بيتخصم منه.</p>
+      <div class="inv-actions"><button class="btn" type="submit">تم ✓ إرسال الفاتورة</button><button class="btn btn-ghost" type="button" id="inv-close">إلغاء</button></div>
+    </form>
+    {% endif %}
+    <form id="chat-send" class="chat-send" method="post" action="{{ url_for('chat.send', cid=chat.id) }}" enctype="multipart/form-data" data-nolive>
+      {{ csrf_field() }}
+      <div id="attach-chip" class="attach-chip hidden"><span></span><button type="button" aria-label="شيل الصورة">✕</button></div>
+      <div class="send-row">
+        {% if can_image %}<label class="icon-btn" title="إرفاق صورة" for="chat-file">📎</label><input id="chat-file" class="sr-only" type="file" name="image" accept="image/png,image/jpeg,image/webp">{% endif %}
+        {% if store %}<button class="icon-btn" type="button" id="inv-open" title="رفع فاتورة" aria-label="رفع فاتورة">🧾</button>{% endif %}
+        <textarea id="chat-body" name="body" rows="1" maxlength="800" placeholder="اكتب رسالتك…" aria-label="رسالتك"></textarea>
+        <button class="btn send-btn" type="submit">إرسال</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

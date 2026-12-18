@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}استعادة كلمة السر{% endblock %}
+{% block content %}
+<h1>طلبات استعادة كلمة السر</h1>
+<p class="muted">اتأكد إن صاحب الحساب هو اللي بيطلب (كلّمه على رقمه أو واتساب)، وبعدين اصدر الرابط وابعته له. الرابط بيشتغل مرة واحدة ولمدة ساعة.</p>
+{% if link %}
+<section class="card linkbox">
+  <strong>الرابط (بيظهر مرة واحدة فقط، انسخه دلوقتي):</strong>
+  <input readonly value="{{ link }}" dir="ltr" class="selectall">
+</section>
+{% endif %}
+<div data-region="resets">
+{% for r in rows %}
+<article class="card">
+  <div class="between"><strong>{{ r.name }} · <bdi>{{ r.phone }}</bdi> · {{ 'متجر' if r.role == 'store' else 'عميل' }}</strong>
+    <span class="badge {{ 'b-pending' if r.status == 'pending' else 'b-accepted' }}">{{ 'جديد' if r.status == 'pending' else 'تم إصدار رابط' }}</span></div>
+  <p class="small muted">{{ r.created_at | dt }}{% if r.status == 'issued' %} · ينتهي {{ r.expires_at | dt }}{% endif %}</p>
+  <div class="actions">
+    <form method="post">{{ csrf_field() }}<input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="action" value="issue">
+      <button class="btn btn-sm" type="submit">{{ 'إصدار رابط' if r.status == 'pending' else 'إصدار رابط جديد' }}</button></form>
+    <form method="post" data-confirm="رفض الطلب؟">{{ csrf_field() }}<input type="hidden" name="id" value="{{ r.id }}"><input type="hidden" name="action" value="reject">
+      <button class="btn btn-danger btn-sm" type="submit">رفض</button></form>
+  </div>
+</article>
+{% else %}<p class="muted">مفيش طلبات.</p>{% endfor %}
+</div>
+{% endblock %}

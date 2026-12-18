@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}لوحة الأدمن{% endblock %}
+{% block content %}
+<h1>لوحة الإدارة</h1>
+
+<div data-region="stats">
+<div class="stats">
+  <div class="card stat"><span class="muted">مبيعات اليوم</span><strong>{{ st.today.sales | money }}</strong><small>{{ st.today.n }} طلب</small></div>
+  <div class="card stat"><span class="muted">متوسط قيمة الطلب اليوم</span><strong>{{ st.today.avg_order | round | int | money }}</strong></div>
+  <div class="card stat"><span class="muted">متوسط المبيعات اليومي (7 أيام)</span><strong>{{ st.week_avg_daily | money }}</strong></div>
+  <div class="card stat"><span class="muted">أرباح الضرائب اليوم</span><strong>{{ st.today_fees | money }}</strong><small>الإجمالي: {{ st.total_fees | money }}</small></div>
+  <div class="card stat"><span class="muted">متوسط سحب المتاجر</span><strong>{{ st.avg_store_withdraw | round | int | money }}</strong></div>
+  <div class="card stat"><span class="muted">متوسط شحن العملاء</span><strong>{{ st.avg_customer_topup | round | int | money }}</strong></div>
+</div>
+
+<div class="stats">
+  <a class="card stat alert" href="{{ url_for('admin.topups') }}"><span class="muted">شحن قيد المراجعة</span><strong>{{ st.pending_topups }}</strong></a>
+  <a class="card stat alert" href="{{ url_for('admin.withdrawals') }}"><span class="muted">سحب قيد المراجعة</span><strong>{{ st.pending_withdrawals }}</strong></a>
+  <a class="card stat alert" href="{{ url_for('admin.applications') }}"><span class="muted">طلبات مطاعم جديدة</span><strong>{{ st.pending_stores }}</strong></a>
+  <a class="card stat alert" href="{{ url_for('admin.complaints') }}"><span class="muted">شكاوى مفتوحة</span><strong>{{ st.open_complaints }}</strong></a>
+  <div class="card stat"><span class="muted">عملاء / متاجر</span><strong>{{ st.customers }} / {{ st.stores }}</strong></div>
+  <div class="card stat"><span class="muted">أرصدة المستخدمين (التزام)</span><strong>{{ st.held | money }}</strong></div>
+</div>
+
+</div>
+<div class="grid-2" data-region="tables">
+  <section class="card"><h2>آخر 7 أيام</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>اليوم</th><th>الطلبات</th><th>المبيعات</th><th>المتوسط</th></tr></thead>
+      <tbody>{% for d in days %}<tr><td>{{ d.label }}</td><td>{{ d.n }}</td><td>{{ d.sales | money }}</td><td>{{ d.avg | money }}</td></tr>{% endfor %}</tbody>
+    </table></div></section>
+  <section class="card"><h2>أعلى المتاجر مبيعاً</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>المتجر</th><th>الطلبات</th><th>المبيعات</th></tr></thead>
+      <tbody>{% for t in top %}<tr><td>{{ t.name }}</td><td>{{ t.n }}</td><td>{{ t.sales | money }}</td></tr>{% else %}<tr><td colspan="3" class="muted">لا بيانات.</td></tr>{% endfor %}</tbody>
+    </table></div></section>
+</div>
+{% endblock %}

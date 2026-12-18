@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}تسجيل الدخول{% endblock %}
+{% block content %}
+<section class="auth card">
+  <h1>أهلاً بيك 👋</h1>
+  <p class="muted">سجّل دخول عشان تكمّل طلبك.</p>
+  <form method="post" data-nolive autocomplete="on" novalidate>
+    {{ csrf_field() }}
+    <label>رقم الموبايل
+      <input name="phone" type="tel" inputmode="numeric" autocomplete="username" placeholder="01012345678" required maxlength="20">
+    </label>
+    <label>كلمة السر
+      <input name="password" type="password" autocomplete="current-password" required maxlength="128">
+    </label>
+    <button class="btn btn-block" type="submit">دخول</button>
+  </form>
+  <p class="center"><a href="{{ url_for('auth.forgot') }}">نسيت كلمة السر؟</a></p>
+  <p class="center muted">معندكش حساب؟ <a href="{{ url_for('auth.register') }}">إنشاء حساب جديد</a></p>
+</section>
+{% endblock %}

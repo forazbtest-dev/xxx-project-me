@@ -1,0 +1,51 @@
+{% macro stars(v) %}<span class="stars" aria-label="تقييم {{ '%.1f' % v }} من 5">{% for i in range(1,6) %}<span class="{{ 'on' if i <= v + 0.25 else '' }}">★</span>{% endfor %}</span>{% endmacro %}
+
+{% macro badge(status) %}<span class="badge b-{{ status }}">{{ status | status_ar }}</span>{% endmacro %}
+
+{% macro img(name, alt='', small=False, px=54) %}{% if name %}{% if name.startswith('https://images.unsplash.com/') %}{% set a = img_profile() == 'a' %}{% set q = 48 if a else 64 %}{% if small %}<img src="{{ name }}?auto=format&fit=crop&w=160&q={{ q }}" srcset="{{ name }}?auto=format&fit=crop&w=160&q={{ q }} 160w, {{ name }}?auto=format&fit=crop&w=240&q={{ q }} 240w" sizes="{{ px }}px" alt="{{ alt }}" width="{{ px }}" height="{{ px }}" loading="lazy" decoding="async">{% else %}{% set ws = [160, 240] if a else [240, 360, 480] %}<img src="{{ name }}?auto=format&fit=crop&w={{ ws[0] }}&q={{ q }}" srcset="{% for w in ws %}{{ name }}?auto=format&fit=crop&w={{ w }}&q={{ q }} {{ w }}w{{ ', ' if not loop.last }}{% endfor %}" sizes="(max-width:560px) 104px, (max-width:860px) 33vw, 240px" alt="{{ alt }}" width="240" height="180" loading="lazy" decoding="async">{% endif %}{% else %}{% if small %}<img {{ img_attrs('products', name, True, px) }} alt="{{ alt }}" width="{{ px }}" height="{{ px }}" loading="lazy" decoding="async">{% else %}<img {{ img_attrs('products', name) }} alt="{{ alt }}" width="240" height="180" loading="lazy" decoding="async">{% endif %}{% endif %}{% else %}<div class="noimg" aria-hidden="true">🍽️</div>{% endif %}{% endmacro %}
+
+{% macro product_card(p, next_url) %}
+<article class="card product">
+  <div class="thumb">{{ img(p.image, p.name) }}</div>
+  <div class="pbody">
+    <h3>{{ p.name }}</h3>
+    <a class="muted small" href="{{ url_for('shop.store_page', store_id=p.store_id) }}">{{ p.store_name }}</a>
+    {% if p.description %}<p class="small muted clip">{{ p.description }}</p>{% endif %}
+    <div class="prow">
+      <strong class="price">{{ p.price | money }}</strong>
+      <form method="post" action="{{ url_for('shop.like', pid=p.id) }}" class="inline like-form" data-pid="{{ p.id }}">
+        {{ csrf_field() }}<input type="hidden" name="next" value="{{ next_url }}">
+        <button class="like {{ 'liked' if p.liked else '' }}" type="submit" aria-label="إعجاب" aria-pressed="{{ 'true' if p.liked else 'false' }}"><i class="heart">{{ '♥' if p.liked else '♡' }}</i> <span class="cnt">{{ p.likes }}</span></button>
+      </form>
+    </div>
+    <form method="post" action="{{ url_for('shop.cart_add') }}" class="addrow">
+      {{ csrf_field() }}<input type="hidden" name="kind" value="p"><input type="hidden" name="id" value="{{ p.id }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <input class="qty" type="number" name="qty" value="1" min="1" max="50" aria-label="الكمية">
+      <button class="btn btn-sm" type="submit">أضف للسلة</button>
+    </form>
+  </div>
+</article>
+{% endmacro %}
+
+{% macro offer_card(o, next_url) %}
+<article class="card product offer">
+  <div class="thumb">{{ img(o.image or o.first_image, o.name) }}<span class="tag">عرض</span></div>
+  <div class="pbody">
+    <h3>{{ o.name }}</h3>
+    <a class="muted small" href="{{ url_for('shop.store_page', store_id=o.store_id) }}">{{ o.store_name }}</a>
+    <p class="small muted clip">{{ o['items'] }}</p>
+    <div class="prow">
+      <strong class="price">{{ o.price | money }}</strong>
+      {% if o.original_price %}<s class="muted small">{{ o.original_price | money }}</s>{% endif %}
+    </div>
+    <p class="small muted">ينتهي {{ o.ends_at | dt }}</p>
+    <form method="post" action="{{ url_for('shop.cart_add') }}" class="addrow">
+      {{ csrf_field() }}<input type="hidden" name="kind" value="o"><input type="hidden" name="id" value="{{ o.id }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <input class="qty" type="number" name="qty" value="1" min="1" max="50" aria-label="الكمية">
+      <button class="btn btn-sm" type="submit">أضف للسلة</button>
+    </form>
+  </div>
+</article>
+{% endmacro %}

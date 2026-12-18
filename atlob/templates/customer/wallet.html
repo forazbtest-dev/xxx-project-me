@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}المحفظة{% endblock %}
+{% block content %}
+<h1>المحفظة</h1>
+<section class="card balance-card" data-region="balance">
+  <span class="muted">رصيدك الحالي</span>
+  <strong class="big-num">{{ me.balance | money }}</strong>
+</section>
+
+<section class="card" id="topup">
+  <h2>شحن الرصيد</h2>
+  <p class="muted">اختار طريقة الدفع، حوّل المبلغ على الرقم اللي هيظهر، وبعدين اكتب المبلغ وارفع صورة التحويل.</p>
+  <form method="post" action="{{ url_for('shop.topup') }}" enctype="multipart/form-data" id="topupform">
+    {{ csrf_field() }}
+    {% if not numbers.values() | select | list %}
+    <p class="flash flash-error">الشحن مش متاح حالياً: الإدارة لسه ما حددتش رقم تحويل. جرّب بعد شوية.</p>
+    {% endif %}
+    <div class="paygrid" role="radiogroup" aria-label="طريقة الدفع">
+      {% for k, v in PAYMENT_METHODS %}
+      {% set num = numbers[k] %}
+      <label class="pay {{ '' if num else 'off' }}">
+        <input type="radio" name="method" value="{{ k }}" required data-number="{{ num }}" data-name="{{ v }}" {{ '' if num else 'disabled' }}>
+        <span class="payface"><img src="{{ url_for('static', filename='img/pay-' ~ k ~ '.svg') }}" alt="" width="56" height="56"><span>{{ v }}</span>{% if not num %}<small class="muted">غير متاح</small>{% endif %}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <div id="paynumber" class="paynumber hidden" aria-live="polite">
+      <span class="muted">حوّل على <strong id="paylabel"></strong>:</span>
+      <bdi class="num" id="payvalue"></bdi>
+      <button type="button" class="btn btn-ghost btn-sm" id="copynum">نسخ</button>
+    </div>
+    <label>الرقم اللي حوّلت منه
+      <input name="from_number" type="text" inputmode="tel" required maxlength="60" autocomplete="off" placeholder="مثال: 01012345678">
+      <small class="muted">رقم المحفظة أو الحساب اللي اتحوّل منه الفلوس (الإدارة بتطابقه مع التحويل).</small>
+    </label>
+    <div class="grid-2">
+      <label>المبلغ اللي حوّلته (جنيه)
+        <input name="amount" type="text" inputmode="decimal" required placeholder="مثال: 200" maxlength="12">
+        <small class="muted">من {{ min_topup }} إلى {{ max_topup }}</small>
+      </label>
+      <label>صورة (سكرين) التحويل
+        <input name="proof" type="file" accept="image/png,image/jpeg,image/webp" required id="proof">
+        <small class="muted">JPG / PNG / WEBP — حتى 6 ميجا</small>
+      </label>
+    </div>
+    <img id="proofprev" class="proofprev hidden" alt="معاينة الصورة">
+    <button class="btn" type="submit" {{ '' if numbers.values() | select | list else 'disabled' }}>إرسال طلب الشحن</button>
+  </form>
+</section>
+
+{% if topups %}
+<section class="card">
+  <h2>طلبات الشحن</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>الطريقة</th><th>المبلغ</th><th>الحالة</th><th>التاريخ</th><th>ملاحظة</th></tr></thead>
+    <tbody>{% for t in topups %}
+      <tr><td>{{ t.id }}</td><td>{{ t.method | pay_ar }}</td><td>{{ (t.approved_amount or t.amount) | money }}</td><td>{{ badge(t.status) }}</td><td>{{ t.created_at | dt }}</td><td>{{ t.admin_note }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>الأوردرات اللي طلبتها</h2>
+  <div class="table-wrap" data-region="myorders"><table>
+    <thead><tr><th>#</th><th>المتجر</th><th>الإجمالي</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
+    <tbody>{% for o in orders %}
+      <tr><td>{{ o.id }}</td><td>{{ o.store_name }}</td><td>{{ o.total | money }}</td><td>{{ badge(o.status) }}</td><td>{{ o.created_at | dt }}</td>
+      <td><a href="{{ url_for('common.order_view', oid=o.id) }}">الفاتورة</a></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">لسه مطلبتش حاجة.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>حركة الرصيد</h2>
+  <div class="table-wrap" data-region="txs"><table>
+    <thead><tr><th>البيان</th><th>المبلغ</th><th>الرصيد بعدها</th><th>التاريخ</th></tr></thead>
+    <tbody>{% for t in txs %}
+      <tr><td>{{ t.note or (t.kind | kind_ar) }}</td><td class="{{ 'pos' if t.amount > 0 else 'neg' }}">{{ t.amount | money }}</td><td>{{ t.balance_after | money }}</td><td>{{ t.created_at | dt }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">مفيش حركات.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

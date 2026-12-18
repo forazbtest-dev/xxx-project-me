@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import stars %}
+{% block title %}{{ store.name }}{% endblock %}
+{% block content %}
+<section class="card store-head">
+  {% if store.profile_image %}<img class="store-avatar big" {{ img_attrs('stores', store.profile_image, True, 88) }} alt="صورة {{ store.name }}" width="88" height="88" decoding="async">{% else %}<div class="store-ico big">{{ {'pharmacy':'💊','market':'🛒'}.get(store.store_type,'🏪') }}</div>{% endif %}
+  <div>
+    <h1>{{ store.name }}</h1>
+    <p class="muted">{{ store.store_type | type_ar }} · {{ store.address }}</p>
+    <p>{{ stars(store.avg_rating) }} <span class="muted">{{ '%.1f' % store.avg_rating }} ({{ store.rating_count }} تقييم)</span></p>
+  </div>
+</section>
+
+<section class="card chat-cta">
+  <h2>💬 اطلب بالدردشة</h2>
+  <ol class="how">
+    <li>ابدأ دردشة واكتب اللي محتاجه.</li>
+    <li>المتجر بيرد وممكن يبعتلك صور.</li>
+    <li>لما يجهّز طلبك بيبعتلك <strong>فاتورة</strong> بصورتها وقيمتها.</li>
+    <li>تشوف رصيد محفظتك وتضغط <strong>تأكيد</strong> وبيتخصم وقتها.</li>
+  </ol>
+  <form method="post" action="{{ url_for('chat.start', store_id=store.id) }}" data-nolive>
+    {{ csrf_field() }}
+    <button class="btn btn-block" type="submit">{{ '💬 كمّل الدردشة' if chat else '💬 ابدأ دردشة' }}</button>
+  </form>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>قيّم المتجر</h2>
+    {% if can_rate %}
+    <form method="post" action="{{ url_for('shop.rate', store_id=store.id) }}">
+      {{ csrf_field() }}
+      <div class="starpick" role="radiogroup" aria-label="التقييم">
+        {% for i in [5,4,3,2,1] %}
+        <input type="radio" id="st{{ i }}" name="stars" value="{{ i }}" {{ 'checked' if mine and mine.stars == i }} required>
+        <label for="st{{ i }}" title="{{ i }}">★</label>
+        {% endfor %}
+      </div>
+      <label>تعليق (اختياري)<textarea name="comment" rows="3" maxlength="300">{{ mine.comment if mine else '' }}</textarea></label>
+      <button class="btn" type="submit">حفظ التقييم</button>
+    </form>
+    {% else %}<p class="muted">تقدر تقيّم المتجر بعد ما يوصلك طلب منه.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>آراء العملاء</h2>
+    {% for r in reviews %}
+      <div class="review"><strong>{{ r.name }}</strong> {{ stars(r.stars) }}<p>{{ r.comment }}</p></div>
+    {% else %}<p class="muted">لسه مفيش تعليقات.</p>{% endfor %}
+  </div>
+</section>
+{% endblock %}

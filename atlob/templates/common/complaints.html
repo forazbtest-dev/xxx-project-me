@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}الشكاوى{% endblock %}
+{% block content %}
+<h1>الشكاوى</h1>
+<div class="grid-2">
+  <section class="card">
+    <h2>إرسال شكوى جديدة</h2>
+    {% if my_orders %}
+    <form method="post">
+      {{ csrf_field() }}
+      <label>الشكوى بخصوص أي طلب؟
+        <select name="order_id" required>
+          <option value="">— اختار الطلب —</option>
+          {% for o in my_orders %}<option value="{{ o.id }}">#{{ o.id }} · {{ o.other_name }} · {{ o.created_at | d }} · {{ o.status | status_ar }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>العنوان<input name="subject" required maxlength="80"></label>
+      <label>التفاصيل<textarea name="body" rows="5" required maxlength="1500"></textarea></label>
+      <button class="btn" type="submit">إرسال للإدارة</button>
+    </form>
+    {% else %}
+    <div class="notice">
+      <p>🔒 تقدر تقدّم شكوى بعد ما يكون عندك طلب.</p>
+      <p class="small muted">{{ 'اطلب من أي متجر الأول وبعدها تقدر تشتكي على طلبك.' if me.role == 'customer' else 'لما يوصلك أول أوردر تقدر تقدّم شكوى عليه.' }}</p>
+    </div>
+    {% endif %}
+  </section>
+  <section>
+    <h2>شكاواي</h2>
+    {% for c in complaints %}
+    <article class="card">
+      <div class="between"><strong>{{ c.subject }}</strong>{{ badge(c.status) }}</div>
+      {% if c.order_id %}<p class="small"><a href="{{ url_for('common.order_view', oid=c.order_id) }}">🧾 طلب #{{ c.order_id }}</a></p>{% endif %}
+      <p>{{ c.body }}</p>
+      <p class="small muted">{{ c.created_at | dt }}</p>
+      {% if c.admin_reply %}<div class="reply"><strong>رد الإدارة:</strong><p>{{ c.admin_reply }}</p></div>{% endif %}
+    </article>
+    {% else %}<p class="muted">مفيش شكاوى لحد دلوقتي.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

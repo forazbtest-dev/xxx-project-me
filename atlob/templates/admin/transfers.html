@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}التحويلات{% endblock %}
+{% block content %}
+<h1>💸 التحويلات</h1>
+<div class="tiles">
+  <div class="tile card"><span class="ti">⬇️</span><strong>إجمالي الشحن المقبول</strong><span class="muted">{{ sums.topup | money }}</span></div>
+  <div class="tile card"><span class="ti">⬆️</span><strong>إجمالي السحب المقبول</strong><span class="muted">{{ sums.withdraw | money }}</span></div>
+</div>
+<form class="card searchform" method="get" action="{{ url_for('admin.transfers') }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="ابحث برقم التحويل أو اسم أو موبايل" maxlength="40" aria-label="بحث">
+  <select name="kind" aria-label="النوع">
+    {% for k, l in [('all','شحن وسحب'),('topup','شحن فقط'),('withdraw','سحب فقط')] %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ l }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="الحالة">
+    {% for k, l in [('all','كل الحالات'),('pending','قيد المراجعة'),('approved','مقبول'),('rejected','مرفوض')] %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ l }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">بحث</button>
+</form>
+<div class="card table-wrap" data-region="transfers"><table>
+  <thead><tr><th>النوع</th><th>#</th><th>الاسم</th><th>موبايل الحساب</th><th>الطريقة</th><th>الرقم المحوّل</th><th>المبلغ</th><th>رصيد المتجر وقت السحب</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr>
+      <td>{{ '⬇️ شحن' if r.kind == 'topup' else '⬆️ سحب' }}</td><td>{{ r.id }}</td>
+      <td>{{ r.name }}<br><span class="small muted">{{ 'متجر' if r.role == 'store' else 'عميل' }}</span></td>
+      <td><bdi>{{ r.phone }}</bdi></td><td>{{ r.method | pay_ar }}</td>
+      <td><bdi class="num">{{ r.number or '—' }}</bdi><br><span class="small muted">{{ 'حوّل من' if r.kind == 'topup' else 'يتحوّل إلى' }}</span></td>
+      <td><strong>{{ r.amount | money }}</strong></td><td>{{ (r.bal | money) if r.bal is not none else '—' }}</td><td>{{ badge(r.status) }}</td><td>{{ r.created_at | dt }}</td>
+      <td><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.topups' if r.kind == 'topup' else 'admin.withdrawals', status='all') }}">فتح</a></td>
+    </tr>
+  {% else %}<tr><td colspan="11" class="muted">مفيش تحويلات مطابقة.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="small muted">بيعرض آخر 150 تحويل مطابقين.</p>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}كلمة سر جديدة{% endblock %}
+{% block content %}
+<section class="auth card">
+  <h1>كلمة سر جديدة</h1>
+  <p class="muted">أهلاً {{ name }}، اختار كلمة سر جديدة لحسابك.</p>
+  <form method="post" data-nolive novalidate>
+    {{ csrf_field() }}
+    <label>كلمة السر الجديدة <small class="muted">(8 على الأقل، حروف وأرقام)</small>
+      <input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+    </label>
+    <label>تأكيد كلمة السر
+      <input name="password2" type="password" required maxlength="128" autocomplete="new-password">
+    </label>
+    <button class="btn btn-block" type="submit">حفظ</button>
+  </form>
+</section>
+{% endblock %}

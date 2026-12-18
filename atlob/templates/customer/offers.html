@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import offer_card %}
+{% block title %}العروض{% endblock %}
+{% block content %}
+<h1>🔥 العروض</h1>
+<p class="muted">عروض المتاجر الشغالة دلوقتي — كل عرض بيدوم من يومين لحد أسبوع.</p>
+<div class="grid">{% for o in offers %}{{ offer_card(o, current_path) }}{% else %}<p class="muted">مفيش عروض حالياً.</p>{% endfor %}</div>
+{% endblock %}

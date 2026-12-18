@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import stars %}
+{% block title %}لوحة المتجر{% endblock %}
+{% block content %}
+<h1>أهلاً، {{ me.name }}</h1>
+<div class="tiles">
+  <a class="tile card" href="{{ url_for('store.orders', status='pending') }}"><span class="ti">📦</span><strong>الأوردرات</strong><span class="muted">{{ stats.pending }} جديد · {{ stats.active }} جاري</span></a>
+  <a class="tile card" href="{{ url_for('store.wallet_page') }}"><span class="ti">👛</span><strong>المحفظة</strong><span class="muted">{{ me.balance | money }}</span></a>
+  {% if me.store_type in CHAT_TYPES %}
+  <a class="tile card" href="{{ url_for('chat.chats') }}"><span class="ti">💬</span><strong>الدردشات</strong><span class="muted">{{ stats.unread_chats }} رسالة جديدة · ابعت صور وفواتير</span></a>
+  {% else %}
+  <a class="tile card" href="{{ url_for('store.products') }}"><span class="ti">🍽️</span><strong>المنتجات</strong><span class="muted">{{ stats.products }} منتج</span></a>
+  <a class="tile card" href="{{ url_for('store.offers') }}"><span class="ti">🔥</span><strong>العروض</strong><span class="muted">أضف عرض من يومين لأسبوع</span></a>
+  {% endif %}
+  <a class="tile card" href="{{ url_for('common.complaints') }}"><span class="ti">📝</span><strong>الشكاوى</strong><span class="muted">تواصل مع الإدارة</span></a>
+  <div class="tile card"><span class="ti">⭐</span><strong>التقييم</strong><span>{{ stars(stats.rating[0]) }}</span><span class="muted">{{ '%.1f' % stats.rating[0] }} ({{ stats.rating[1] }})</span></div>
+</div>
+
+{% if me.store_type not in CHAT_TYPES %}
+<section class="card">
+  <h2>🚚 التوصيل</h2>
+  <p class="muted small">العميل بيختار توصيل أو استلام. قيمة التوصيل اللي تحددها بتتضاف على إجمالي العميل وبتتحوّل لمحفظتك لما تسلّم الطلب.</p>
+  <form method="post" action="{{ url_for('store.update_delivery') }}" class="delivery-form">
+    {{ csrf_field() }}
+    <label class="check"><input type="checkbox" name="delivers" value="1" {{ 'checked' if me.delivers }}> <span>بوصّل للعملاء</span></label>
+    <label>قيمة التوصيل (جنيه)<input name="fee" inputmode="decimal" maxlength="8" value="{{ '%g' % (me.delivery_fee / 100) if me.delivery_fee else '' }}" placeholder="مثال: 15 (سيبها فاضية = توصيل مجاني)"></label>
+    <button class="btn" type="submit">حفظ</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card profile-editor">
+  <div class="between">
+    <div><h2>صورة المتجر</h2><p class="muted small">ارفع صورة واضحة تظهر للعملاء في قائمة المتاجر وصفحتك.</p></div>
+    {% if me.profile_image %}<img class="store-avatar" {{ img_attrs('stores', me.profile_image, True, 72) }} alt="صورة المتجر" width="72" height="72" decoding="async">{% endif %}
+  </div>
+  <form method="post" action="{{ url_for('store.update_profile') }}" enctype="multipart/form-data" class="profile-form">
+    {{ csrf_field() }}
+    <label>صورة جديدة<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required id="storeimage"></label>
+    <img id="storeimgprev" class="proofprev hidden" alt="معاينة صورة المتجر">
+    <button class="btn" type="submit">حفظ الصورة</button>
+  </form>
+</section>
+{% endblock %}

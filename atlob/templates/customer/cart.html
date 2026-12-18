@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import img %}
+{% block title %}السلة{% endblock %}
+{% block content %}
+<h1>سلة الطلبات</h1>
+{% if not groups %}
+  <div class="card center"><p class="muted">السلة فاضية.</p><a class="btn" href="{{ url_for('shop.home') }}">تصفح المنتجات</a></div>
+{% else %}
+{% for grp in groups %}
+<section class="card cart-group" data-sub="{{ grp.total }}" data-dfee="{{ grp.delivery_fee }}">
+  <h2><a href="{{ url_for('shop.store_page', store_id=grp.store_id) }}">{{ grp.store_name }}</a></h2>
+  {% for ln in grp.lines %}
+  <div class="cartline">
+    <div class="cthumb">{{ img(ln.image, ln.name, true) }}</div>
+    <div class="grow"><strong>{{ ln.name }}</strong>{% if ln.kind == 'o' %} <span class="tag-inline">عرض</span>{% endif %}<br><span class="muted small">{{ ln.price | money }}</span></div>
+    <form method="post" action="{{ url_for('shop.cart_update') }}" class="addrow">
+      {{ csrf_field() }}<input type="hidden" name="key" value="{{ ln.key }}">
+      <input class="qty" type="number" name="qty" value="{{ ln.qty }}" min="0" max="50" aria-label="الكمية">
+      <button class="btn btn-ghost btn-sm" type="submit">تحديث</button>
+    </form>
+    <strong>{{ ln.line_total | money }}</strong>
+  </div>
+  {% endfor %}
+  <fieldset class="fulfil" aria-label="طريقة الاستلام">
+    <legend>إزاي هتستلم طلبك؟</legend>
+    <label class="opt {{ '' if grp.delivers else 'off' }}">
+      <input type="radio" name="mode_{{ grp.store_id }}" value="delivery" form="checkout" {{ 'checked' if grp.delivers else 'disabled' }}>
+      <span>🚚 توصيل لحد البيت <small>{{ ('+ ' ~ (grp.delivery_fee | money)) if grp.delivery_fee else 'مجاناً' }}</small>{% if not grp.delivers %}<small class="muted"> · المطعم مبيوصّلش</small>{% endif %}</span>
+    </label>
+    <label class="opt">
+      <input type="radio" name="mode_{{ grp.store_id }}" value="pickup" form="checkout" {{ '' if grp.delivers else 'checked' }}>
+      <span>🏃 هستلم من المطعم <small>من غير رسوم توصيل</small></span>
+    </label>
+    <p class="small muted pickaddr {{ '' if not grp.delivers else 'hidden' }}">📍 {{ grp.store_address or grp.store_name }}</p>
+  </fieldset>
+  <dl class="totals">
+    <div><dt>المجموع</dt><dd>{{ grp.subtotal | money }}</dd></div>
+    <div><dt>الضريبة ({{ CUSTOMER_FEE_PCT }}%)</dt><dd>{{ grp.fee | money }}</dd></div>
+    <div class="dline"><dt>التوصيل</dt><dd class="dv">{{ (grp.delivery_fee if grp.delivers else 0) | money }}</dd></div>
+    <div class="grand"><dt>الإجمالي</dt><dd class="gt">{{ (grp.total_delivery if grp.delivers else grp.total) | money }}</dd></div>
+  </dl>
+</section>
+{% endfor %}
+
+<section class="card">
+  <form method="post" action="{{ url_for('shop.checkout') }}" id="checkout" data-balance="{{ me.balance }}">
+    {{ csrf_field() }}
+    <label id="addrwrap">عنوان التوصيل<input name="address" value="{{ me.address }}" maxlength="200" {{ 'required' if groups | selectattr('delivers') | list }}></label>
+    <label>ملاحظات (اختياري)<textarea name="note" rows="2" maxlength="300"></textarea></label>
+    <dl class="totals">
+      <div class="grand"><dt>إجمالي الدفع من رصيدك</dt><dd id="grand">{{ grand | money }}</dd></div>
+      <div><dt>رصيدك الحالي</dt><dd>{{ me.balance | money }}</dd></div>
+    </dl>
+    <p id="lowbal" class="flash flash-error {{ '' if me.balance < grand else 'hidden' }}">رصيدك مش كفاية. <a href="{{ url_for('shop.wallet_page') }}">اشحن رصيدك</a></p>
+    <button id="paybtn" class="btn btn-block {{ 'hidden' if me.balance < grand }}" type="submit">تأكيد الطلب والدفع من الرصيد</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

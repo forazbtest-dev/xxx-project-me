@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import img, stars %}
+{% block title %}{{ 'منيو' if store.store_type == 'restaurant' else 'منتجات' }} {{ store.name }}{% endblock %}
+{% block content %}
+<section class="card store-head">
+  <div>
+    <h1>{{ '📋 منيو' if store.store_type == 'restaurant' else '📋 منتجات' }} {{ store.name }}</h1>
+    <p class="muted">{{ total }} صنف · {{ stars(store.avg_rating) }} <span class="small">{{ '%.1f' % store.avg_rating }} ({{ store.rating_count }})</span></p>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('shop.store_page', store_id=store.id) }}">← صفحة المتجر والتقييمات</a>
+  </div>
+</section>
+
+{% if sections %}
+<nav class="chips menu-nav" aria-label="أقسام المنيو">
+  {% for sec in sections %}<a class="chip" href="#cat-{{ sec.key }}">{{ sec.label }} <span class="muted small">{{ sec['items'] | length }}</span></a>{% endfor %}
+</nav>
+{% for sec in sections %}
+<section class="menu-sec" id="cat-{{ sec.key }}">
+  <h2>{{ sec.label }}</h2>
+  <div class="menu-list">
+    {% for p in sec['items'] %}
+    <article class="menu-item">
+      <div class="mthumb">{{ img(p.image, p.name, True, 72) }}</div>
+      <div class="minfo">
+        <h3>{{ p.name }}</h3>
+        {% if p.description %}<p class="small muted clip">{{ p.description }}</p>{% endif %}
+        <strong class="price">{{ p.price | money }}</strong>
+      </div>
+      <form method="post" action="{{ url_for('shop.cart_add') }}" class="menu-add">
+        {{ csrf_field() }}<input type="hidden" name="kind" value="p"><input type="hidden" name="id" value="{{ p.id }}">
+        <input type="hidden" name="next" value="{{ current_path }}">
+        <input class="qty" type="number" name="qty" value="1" min="1" max="50" aria-label="الكمية">
+        <button class="btn btn-sm" type="submit">أضف</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% else %}<p class="muted">المتجر لسه مضافش منتجات.</p>{% endif %}
+{% endblock %}

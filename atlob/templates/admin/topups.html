@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import badge %}
+{% block title %}طلبات الشحن{% endblock %}
+{% block content %}
+<h1>طلبات شحن الرصيد</h1>
+<div class="chips">
+  {% for s, l in [('pending','قيد المراجعة'),('approved','المقبولة'),('rejected','المرفوضة'),('all','الكل')] %}
+  <a class="chip {{ 'on' if status == s }}" href="{{ url_for('admin.topups', status=s) }}">{{ l }}</a>{% endfor %}
+</div>
+<div data-region="topups">
+{% for t in rows %}
+<article class="card topup-row">
+  <a class="proof" href="{{ url_for('common.proof_image', name=t.proof_file) }}" target="_blank" rel="noopener noreferrer">
+    <img src="{{ url_for('common.proof_image', name=t.proof_file) }}" alt="سكرين التحويل" width="150" height="150" loading="lazy" decoding="async"></a>
+  <div class="grow">
+    <div class="between"><strong>طلب #{{ t.id }} · {{ t.name }}</strong>{{ badge(t.status) }}</div>
+    <p class="small muted"><bdi>{{ t.phone }}</bdi> · {{ t.method | pay_ar }} · {{ t.created_at | dt }}</p>
+    <p>📲 حوّل من: <bdi class="num">{{ t.from_number or '—' }}</bdi></p>
+    <p>المبلغ المكتوب: <strong>{{ t.amount | money }}</strong>{% if t.approved_amount %} · المعتمد: <strong>{{ t.approved_amount | money }}</strong>{% endif %}</p>
+    {% if t.admin_note %}<p class="small muted">ملاحظة: {{ t.admin_note }}</p>{% endif %}
+    {% if t.status == 'pending' %}
+    <form method="post" action="{{ url_for('admin.topup_action', tid=t.id, action='approve') }}" class="inline-form">
+      {{ csrf_field() }}
+      <label>المبلغ المعتمد<input name="amount" value="{{ '%.2f' % (t.amount / 100) }}" inputmode="decimal" required></label>
+      <label>ملاحظة<input name="note" maxlength="200"></label>
+      <button class="btn btn-sm" type="submit" data-confirm="تأكيد إضافة الرصيد؟">قبول وإضافة</button>
+    </form>
+    <form method="post" action="{{ url_for('admin.topup_action', tid=t.id, action='reject') }}" class="inline-form">
+      {{ csrf_field() }}<label>سبب الرفض<input name="note" maxlength="200"></label>
+      <button class="btn btn-danger btn-sm" type="submit">رفض</button>
+    </form>
+    {% endif %}
+  </div>
+</article>
+{% else %}<p class="muted">مفيش طلبات.</p>{% endfor %}
+</div>
+{% endblock %}
