@@ -6,10 +6,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import security as sec
 from .. import totp
-from ..config import OWNER_NATIONAL_ID
+from ..config import APPROVAL_TYPES, OWNER_NATIONAL_ID
 from ..db import get_db, tx
 from ..notify import notify_admins
-from ..utils import PHONE_RE, STORE_TYPE_MAP, clean_text, norm_phone, now_str, valid_password
+from ..utils import PHONE_RE, SERVICE_NAME_RE, STORE_TYPE_MAP, clean_text, norm_phone, now_str, valid_password
 
 bp = Blueprint("auth", __name__)
 
@@ -69,7 +69,9 @@ def register():
         pw, pw2 = request.form.get("password", ""), request.form.get("password2", "")
         stype = request.form.get("store_type") if role == "store" else None
         agreed = request.form.get("agree") == "1"
-        form = {"role": role, "name": name, "phone": phone, "address": address, "store_type": stype}
+        service = clean_text(request.form.get("service_name"), 30) if stype == "other" else ""
+        form = {"role": role, "name": name, "phone": phone, "address": address, "store_type": stype,
+                "service_name": clean_text(request.form.get("service_name"), 30)}
         errors = []
         if role not in ("customer", "store"):
             errors.append("اختار نوع الحساب (عميل أو متجر).")
@@ -86,7 +88,9 @@ def register():
             errors.append(err)
         elif pw != pw2:
             errors.append("كلمتا السر مش متطابقتين.")
-        needs_approval = role == "store" and stype == "restaurant"  # المطاعم بس بتقدّم طلب للأدمن
+        if role == "store" and stype == "other" and not SERVICE_NAME_RE.match(service):
+            errors.append("اكتب اسم الخدمة أو النشاط (حروف وأرقام فقط، من 2 لـ 30 حرف). مثال: مكتبة، ملابس، هدايا.")
+        needs_approval = role == "store" and stype in APPROVAL_TYPES  # المطاعم والكافيهات والأنشطة الأخرى بتقدّم طلب للأدمن
         if needs_approval and not agreed:
             errors.append("لازم تقرأ الإقرار وتوافق عليه عشان نقبل طلب تسجيل متجرك.")
         if not errors:
@@ -96,18 +100,18 @@ def register():
                     # المطعم ما بيتسجلش على طول: طلب للأدمن (is_active=0 يخفيه من كل القوائم لحد الموافقة)
                     with tx(db):
                         cur = db.execute(
-                            "INSERT INTO users (role, name, phone, password_hash, store_type, address, is_active, approval, terms_at) "
-                            "VALUES (?,?,?,?,?,?,0,'pending',?)",
-                            (role, name, phone, generate_password_hash(pw), stype, address, now_str()),
+                            "INSERT INTO users (role, name, phone, password_hash, store_type, address, is_active, approval, terms_at, service_name) "
+                            "VALUES (?,?,?,?,?,?,0,'pending',?,?)",
+                            (role, name, phone, generate_password_hash(pw), stype, address, now_str(), service),
                         )
-                        notify_admins(db, "طلب تسجيل متجر جديد", f"{name} · {STORE_TYPE_MAP.get(stype, '')}", "/admin/applications", "application")
+                        notify_admins(db, "طلب تسجيل متجر جديد", f"{name} · {service or STORE_TYPE_MAP.get(stype, '')}", "/admin/applications", "application")
                         sec.audit("store_apply", f"{name} {phone}", cur.lastrowid)
                     flash("تم إرسال طلب تسجيل متجرك للإدارة ✓ هنراجعه ونبلغك، وتقدر تدخل بعد الموافقة.", "ok")
                     return redirect(url_for("auth.login"))
                 with tx(db):
                     cur = db.execute(
-                        "INSERT INTO users (role, name, phone, password_hash, store_type, address) VALUES (?,?,?,?,?,?)",
-                        (role, name, phone, generate_password_hash(pw), stype, address),
+                        "INSERT INTO users (role, name, phone, password_hash, store_type, address, service_name) VALUES (?,?,?,?,?,?,?)",
+                        (role, name, phone, generate_password_hash(pw), stype, address, service),
                     )
                 if role == "store":
                     from .. import cache

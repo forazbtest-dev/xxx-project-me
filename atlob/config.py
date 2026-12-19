@@ -6,8 +6,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 INSTANCE_DIR = Path(os.environ.get("ATLOB_INSTANCE", BASE_DIR / "instance"))
 
 # نسب الضريبة (بالمئة)
-CUSTOMER_FEE_PCT = 2   # 0.02 على كل طلب للعميل
-STORE_FEE_PCT = 1    # 0.01 على كل طلب للمتجر (تتخصم من إيراده)
+CUSTOMER_FEE_PCT = 3   # 0.03 على كل طلب للعميل
+STORE_FEE_PCT = 1      # 0.01 على كل طلب للمتجر (تتخصم من إيراده)
 
 MIN_TOPUP = 1000        # 10 جنيه (بالقروش)
 MAX_TOPUP = 2_000_000   # 20,000 جنيه
@@ -56,6 +56,9 @@ def make_config(overrides=None) -> dict:
         "BASE_URL": os.environ.get("ATLOB_BASE_URL", "").rstrip("/"),
         "SECURE_COOKIES": secure,
         "JSON_AS_ASCII": False,
+        # إشعارات الجهاز: لازم HTTPS (أو localhost). غيّر البريد لبريدك الحقيقي (بيتبعت لخدمات الإشعارات)
+        "PUSH_ENABLED": os.environ.get("ATLOB_PUSH", "1") == "1",
+        "VAPID_SUBJECT": os.environ.get("ATLOB_VAPID_SUBJECT", "mailto:support@atlob-elqantara.com"),
     }
     if hosts:
         cfg["TRUSTED_HOSTS"] = hosts  # رفض أي Host غير معروف (host-header injection)
@@ -71,3 +74,4 @@ MAX_PENDING_INVOICES = 3   # فواتير معلّقة في نفس الدردش�
 CHAT_CUSTOMER_IMAGES = False   # True = العميل كمان يقدر يرفع صور في الدردشة (دلوقتي المتجر بس)
 CHAT_PAGE_SIZE = 60            # آخر كام رسالة تتحمّل في الدردشة (الأقدم بزرار "رسائل أقدم")
 MAX_DELIVERY_FEE = 50_000     # 500 جنيه: أقصى رسوم توصيل يحددها المطعم
+APPROVAL_TYPES = ("restaurant", "cafe", "other")   # دول بيقدّموا طلب للأدمن ويوافقوا على الإقرار قبل التفعيل

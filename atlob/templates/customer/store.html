@@ -3,10 +3,10 @@
 {% block title %}{{ store.name }}{% endblock %}
 {% block content %}
 <section class="card store-head">
-  {% if store.profile_image %}<img class="store-avatar big" {{ img_attrs('stores', store.profile_image, True, 88) }} alt="صورة {{ store.name }}" width="88" height="88" decoding="async">{% else %}<div class="store-ico big">{{ {'restaurant':'🍴','pharmacy':'💊','market':'🛒'}.get(store.store_type,'🏪') }}</div>{% endif %}
+  {% if store.profile_image %}<img class="store-avatar big" {{ img_attrs('stores', store.profile_image, True, 88) }} alt="صورة {{ store.name }}" width="88" height="88" decoding="async">{% else %}<div class="store-ico big">{{ TYPE_ICONS.get(store.store_type,'🏪') }}</div>{% endif %}
   <div>
     <h1>{{ store.name }}</h1>
-    <p class="muted">{{ store.store_type | type_ar }} · {{ store.address }}</p>
+    <p class="muted">{{ store.store_type | type_ar(store.service_name) }} · {{ store.address }}</p>
     <p class="small">{{ ('🚚 توصيل ' ~ ((store.delivery_fee | money) if store.delivery_fee else 'مجاني') ~ ' · 🏃 أو استلام') if store.delivers else '🏃 استلام من المطعم فقط' }}</p>
     <p>{{ stars(store.avg_rating) }} <span class="muted">{{ '%.1f' % store.avg_rating }} ({{ store.rating_count }} تقييم)</span></p>
     <a class="btn btn-sm" href="{{ url_for('shop.store_menu', store_id=store.id) }}">{{ '📋 شوف المنيو' if store.store_type == 'restaurant' else '📋 شوف كل المنتجات' }}</a>

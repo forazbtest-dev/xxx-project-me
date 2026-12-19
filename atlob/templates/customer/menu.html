@@ -20,7 +20,7 @@
   <div class="menu-list">
     {% for p in sec['items'] %}
     <article class="menu-item">
-      <div class="mthumb">{{ img(p.image, p.name, True, 72) }}</div>
+      <div class="mthumb" {{ zoom('products', p.image, p.name) }}>{{ img(p.image, p.name, True, 72) }}</div>
       <div class="minfo">
         <h3>{{ p.name }}</h3>
         {% if p.description %}<p class="small muted clip">{{ p.description }}</p>{% endif %}

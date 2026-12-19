@@ -36,7 +36,21 @@
       {% set live = o.is_active and o.ends_at > now %}
       <tr><td>{{ o.name }}</td><td class="small">{{ o['items'] }}</td><td>{{ o.price | money }}</td><td>{{ o.ends_at | dt }}</td>
         <td><span class="badge {{ 'b-accepted' if live else 'b-cancelled' }}">{{ 'شغال' if live else 'منتهي' }}</span></td>
-        <td>{% if live %}<form method="post" action="{{ url_for('store.end_offer', oid=o.id) }}" data-confirm="إنهاء العرض؟">{{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">إنهاء</button></form>{% endif %}</td></tr>
+        <td class="offer-actions">
+          <details class="offer-edit"><summary class="btn btn-ghost btn-sm">{{ 'تعديل / تجديد' if live else '🔄 تجديد العرض' }}</summary>
+            <form method="post" action="{{ url_for('store.renew_offer', oid=o.id) }}" class="stack">
+              {{ csrf_field() }}
+              <label>مدة التجديد<select name="days">{% for d in range(2, 8) %}<option value="{{ d }}">{{ d }} أيام</option>{% endfor %}</select></label>
+              <label>سعر العرض (جنيه) <small class="muted">سيبه فاضي لو هتفضل بنفس السعر ({{ o.price | money }})</small><input name="price" inputmode="decimal" maxlength="10" placeholder="{{ (o.price / 100) | round(2) }}"></label>
+              <button class="btn btn-sm" type="submit">تجديد من دلوقتي</button>
+            </form>
+            <form method="post" action="{{ url_for('store.edit_offer_price', oid=o.id) }}" class="stack">
+              {{ csrf_field() }}
+              <label>تعديل السعر بس (من غير تغيير المدة)<input name="price" inputmode="decimal" maxlength="10" required placeholder="سعر جديد"></label>
+              <button class="btn btn-ghost btn-sm" type="submit">حفظ السعر</button>
+            </form>
+          </details>
+          {% if live %}<form method="post" action="{{ url_for('store.end_offer', oid=o.id) }}" data-confirm="إنهاء العرض؟">{{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">إنهاء</button></form>{% endif %}</td></tr>
     {% else %}<tr><td colspan="6" class="muted">مفيش عروض.</td></tr>{% endfor %}</tbody>
   </table></div></section>
 {% endblock %}

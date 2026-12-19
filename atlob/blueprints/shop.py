@@ -22,10 +22,10 @@ PRODUCT_BASE = """
   SELECT p.id, p.store_id, p.name, p.description, p.price, p.category, p.image, u.name AS store_name,
     (SELECT COUNT(*) FROM likes l WHERE l.product_id = p.id) AS likes
   FROM products p JOIN users u ON u.id = p.store_id
-  WHERE p.is_active = 1 AND u.is_active = 1 AND u.store_type = 'restaurant'
+  WHERE p.is_active = 1 AND u.is_active = 1 AND u.store_type NOT IN ('pharmacy','market')
 """
 STORE_SELECT = """
-  SELECT u.id, u.name, u.store_type, u.address, u.profile_image, u.featured, u.delivers, u.delivery_fee,
+  SELECT u.id, u.name, u.store_type, u.address, u.profile_image, u.featured, u.delivers, u.delivery_fee, u.service_name,
     COALESCE((SELECT AVG(stars) FROM ratings r WHERE r.store_id = u.id), 0) AS avg_rating,
     (SELECT COUNT(*) FROM ratings r WHERE r.store_id = u.id) AS rating_count
   FROM users u WHERE u.role = 'store' AND u.is_active = 1
@@ -58,7 +58,7 @@ def active_offers(db, store_id=None):
             (SELECT p.image FROM offer_items oi JOIN products p ON p.id = oi.product_id
               WHERE oi.offer_id = o.id AND p.image IS NOT NULL LIMIT 1) AS first_image
           FROM offers o JOIN users u ON u.id = o.store_id
-          WHERE o.is_active = 1 AND o.starts_at <= ? AND o.ends_at > ? AND u.is_active = 1 AND u.store_type = 'restaurant'
+          WHERE o.is_active = 1 AND o.starts_at <= ? AND o.ends_at > ? AND u.is_active = 1 AND u.store_type NOT IN ('pharmacy','market')
         """
         args = [now, now]
         if store_id:
@@ -114,7 +114,7 @@ def search_suggest():
     db = get_db()
     products = db.execute("""SELECT p.id, p.name, p.price, p.image, p.store_id, u.name AS store_name
         FROM products p JOIN users u ON u.id=p.store_id
-        WHERE p.is_active=1 AND u.is_active=1 AND u.store_type='restaurant' AND p.name LIKE ? ESCAPE '\\'
+        WHERE p.is_active=1 AND u.is_active=1 AND u.store_type NOT IN ('pharmacy','market') AND p.name LIKE ? ESCAPE '\\'
         ORDER BY p.name COLLATE NOCASE LIMIT 6""", (prefix,)).fetchall()
     stores = db.execute("""SELECT id, name, store_type FROM users
         WHERE role='store' AND is_active=1 AND name LIKE ? ESCAPE '\\'
@@ -132,20 +132,25 @@ def home():
     q = clean_text(request.args.get("q"), 60)
     cat = request.args.get("cat", "")
     stype = request.args.get("type", "")
+    svc = clean_text(request.args.get("svc"), 30)
     uid = g.user["id"]
     cat = cat if cat in CATEGORY_MAP else ""
     stype = stype if stype in STORE_TYPE_MAP else ""
+    svc = svc if stype == "other" else ""
     page = max(1, min(request.args.get("page", 1, type=int) or 1, 100000))
     requested_store_page = max(1, min(request.args.get("spage", 1, type=int) or 1, 100000))
-    products_per_page, stores_per_page = 15, 12
+    menus_per_page, stores_per_page = 6, 12
 
     def load_stores():
         sql, count_sql, args, filters = STORE_SELECT, "SELECT COUNT(*) FROM users u WHERE u.role='store' AND u.is_active=1", {}, []
         if stype:
             filters.append("u.store_type = :stype")
             args["stype"] = stype
+        if svc:
+            filters.append("u.service_name = :svc")
+            args["svc"] = svc
         if q:
-            filters.append("u.name LIKE :q ESCAPE '\\'")
+            filters.append("(u.name LIKE :q ESCAPE '\\' OR u.service_name LIKE :q ESCAPE '\\')")
             args["q"] = _esc(q)
         if filters:
             clause = " AND " + " AND ".join(filters)
@@ -158,7 +163,9 @@ def home():
                           {**args, "lim": stores_per_page, "off": (pg - 1) * stores_per_page}).fetchall()
         return cache.rows(rows), total, pages, pg
 
-    def load_products():
+    def load_menus():
+        """المنتجات متجمّعة تحت كل متجر (المتجر + منيوه تحته) بدل شبكة منتجات متلخبطة.
+        بنقسّم الصفحات على المتاجر، وكل متجر بيعرض أحسن 8 منتجات مطابقة + عدّاد الباقي."""
         conds, args = [], {}
         if cat:
             conds.append("p.category = :cat")
@@ -166,36 +173,57 @@ def home():
         if stype:
             conds.append("u.store_type = :stype")
             args["stype"] = stype
+        if svc:
+            conds.append("u.service_name = :svc")
+            args["svc"] = svc
         if q:
-            conds.append("(p.name LIKE :q ESCAPE '\\' OR u.name LIKE :q ESCAPE '\\')")
+            conds.append("(p.name LIKE :q ESCAPE '\\' OR u.name LIKE :q ESCAPE '\\' OR u.service_name LIKE :q ESCAPE '\\')")
             args["q"] = _esc(q)
         where = (" AND " + " AND ".join(conds)) if conds else ""
-        total = db.execute("SELECT COUNT(*) FROM products p JOIN users u ON u.id=p.store_id WHERE p.is_active=1 AND u.is_active=1 AND u.store_type='restaurant'" + where, args).fetchone()[0]
-        pages = max(1, (total + products_per_page - 1) // products_per_page)
+        base = (" FROM products p JOIN users u ON u.id=p.store_id WHERE p.is_active=1 AND u.is_active=1 "
+                "AND u.store_type NOT IN ('pharmacy','market')" + where)
+        total = db.execute("SELECT COUNT(DISTINCT p.store_id)" + base, args).fetchone()[0]
+        pages = max(1, (total + menus_per_page - 1) // menus_per_page)
         pg = min(page, pages)
-        rows = db.execute(PRODUCT_BASE + where + " ORDER BY likes DESC, p.id DESC LIMIT :lim OFFSET :off",
-                          {**args, "lim": products_per_page, "off": (pg - 1) * products_per_page}).fetchall()
-        return cache.rows(rows), total, pages, pg
+        ids = [r[0] for r in db.execute("SELECT p.store_id" + base + " GROUP BY p.store_id ORDER BY MAX(u.featured) DESC, u.name LIMIT :lim OFFSET :off",
+                                        {**args, "lim": menus_per_page, "off": (pg - 1) * menus_per_page})]
+        if not ids:
+            return [], total, pages, pg
+        ph = ",".join(str(int(i)) for i in ids)   # أرقام صحيحة فقط (جاية من القاعدة)
+        rows = db.execute(f"""SELECT * FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.store_id ORDER BY x.likes DESC, x.id DESC) AS rn
+                                              FROM ({PRODUCT_BASE}{where} AND p.store_id IN ({ph})) x) WHERE rn <= 8""", args).fetchall()
+        counts = {r[0]: r[1] for r in db.execute("SELECT p.store_id, COUNT(*)" + base + f" AND p.store_id IN ({ph}) GROUP BY p.store_id", args)}
+        metas = {r["id"]: dict(r) for r in db.execute(STORE_SELECT + f" AND u.id IN ({ph})")}
+        by = {}
+        for r in cache.rows(rows):
+            by.setdefault(r["store_id"], []).append(r)
+        groups = [{"store": metas[i], "products": by.get(i, []), "total": counts.get(i, 0)} for i in ids if i in metas]
+        return groups, total, pages, pg
 
     # التصفح العادي بيتخزّن؛ البحث بكلمة بيتنفذ مباشرة (مفاتيح كتير ومش مفيدة للكاش)
     if q:
         stores, total_stores, store_pages, store_page = load_stores()
-        products, total_products, product_pages, product_page = load_products()
+        menus, total_menus, product_pages, product_page = load_menus()
     else:
         stores, total_stores, store_pages, store_page = cache.cached(
-            ("home-stores", cache.version("stores"), stype, requested_store_page), 60, load_stores)
-        products, total_products, product_pages, product_page = cache.cached(
-            ("home-products", cache.version("catalog"), cat, stype, page), 45, load_products)
+            ("home-stores", cache.version("stores"), stype, svc, requested_store_page), 60, load_stores)
+        menus, total_menus, product_pages, product_page = cache.cached(
+            ("home-menus", cache.version("catalog"), cat, stype, svc, page), 45, load_menus)
 
     searching = bool(q or cat or stype)
+    services = cache.cached(("services", cache.version("stores")), 120, lambda: [r[0] for r in db.execute(
+        "SELECT DISTINCT service_name FROM users WHERE role='store' AND is_active=1 AND store_type='other' AND service_name != '' ORDER BY service_name LIMIT 24")])
     featured = [] if searching else cache.cached(("featured", cache.version("stores")), 60, lambda: cache.rows(
         db.execute(STORE_SELECT + " AND u.featured = 1 ORDER BY avg_rating DESC, u.name LIMIT 8").fetchall()))
     recs, personal = ([], False) if searching else recommendations(db, uid)
     offers = [] if searching else active_offers(db)[:6]
-    products, recs = with_liked(db, uid, products, recs)
-    return render_template("customer/home.html", stores=stores, products=products, recs=recs,
+    flat = [p for grp in menus for p in grp["products"]]
+    liked_flat, recs = with_liked(db, uid, flat, recs)
+    liked_by_id = {p["id"]: p for p in liked_flat}
+    menus = [{**grp, "products": [liked_by_id[p["id"]] for p in grp["products"]]} for grp in menus]
+    return render_template("customer/home.html", stores=stores, menus=menus, recs=recs, services=services, svc=svc,
                            personal=personal, offers=offers, q=q, cat=cat, stype=stype, searching=searching,
-                           product_page=product_page, product_pages=product_pages, total_products=total_products,
+                           product_page=product_page, product_pages=product_pages, total_menus=total_menus,
                            store_page=store_page, store_pages=store_pages, total_stores=total_stores,
                            featured=featured, show_products=stype not in CHAT_STORE_TYPES)
 
@@ -345,7 +373,7 @@ def _cart_lines(db):
             continue
         if kind == "p":
             r = db.execute("""SELECT p.id, p.name, p.price, p.image, p.store_id, u.name AS store_name, u.delivers, u.delivery_fee, u.address AS store_address FROM products p
-                              JOIN users u ON u.id=p.store_id WHERE p.id=? AND p.is_active=1 AND u.is_active=1 AND u.store_type='restaurant'""", (iid,)).fetchone()
+                              JOIN users u ON u.id=p.store_id WHERE p.id=? AND p.is_active=1 AND u.is_active=1 AND u.store_type NOT IN ('pharmacy','market')""", (iid,)).fetchone()
         elif kind == "o":
             r = db.execute("""SELECT o.id, o.name, o.price, o.image, o.store_id, u.name AS store_name, u.delivers, u.delivery_fee, u.address AS store_address FROM offers o
                               JOIN users u ON u.id=o.store_id WHERE o.id=? AND o.is_active=1 AND o.starts_at<=? AND o.ends_at>?

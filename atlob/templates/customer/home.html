@@ -3,7 +3,7 @@
 {% block title %}الرئيسية{% endblock %}
 {% block content %}
 <section class="searchbar card">
-  <form method="get" action="{{ url_for('shop.home') }}" class="searchform">
+  <form method="get" action="{{ url_for('shop.home', type=stype, svc=svc) }}" class="searchform">
     <div class="search-input-wrap"><input id="site-search" type="search" name="q" value="{{ q }}" placeholder="ابحث عن منتج أو مطعم أو صيدلية..." maxlength="60" aria-label="بحث" autocomplete="off" aria-autocomplete="list" aria-controls="search-suggest"><div id="search-suggest" class="search-suggest hidden" role="listbox" aria-label="اقتراحات البحث"></div></div>
     <select name="cat" aria-label="القسم">
       <option value="">كل الأقسام</option>
@@ -15,9 +15,14 @@
     </select>
     <button class="btn" type="submit">بحث</button>
   </form>
-  <div class="chips">
+  <div class="chips" aria-label="نوع المتجر">
+    <a class="chip {{ 'on' if not stype }}" href="{{ url_for('shop.home', cat=cat) }}">كل المتاجر</a>
+    {% for k, v in STORE_TYPES if k != 'other' %}<a class="chip {{ 'on' if stype == k }}" href="{{ url_for('shop.home', type=k, cat=cat) }}">{{ TYPE_ICONS[k] }} {{ v }}</a>{% endfor %}
+    {% for sv in services %}<a class="chip {{ 'on' if svc == sv }}" href="{{ url_for('shop.home', type='other', svc=sv, cat=cat) }}">🏪 {{ sv }}</a>{% endfor %}
+  </div>
+  <div class="chips" aria-label="القسم">
     <a class="chip {{ '' if cat else 'on' }}" href="{{ url_for('shop.home') }}">الكل</a>
-    {% for k, v in CATEGORIES %}<a class="chip {{ 'on' if cat == k }}" href="{{ url_for('shop.home', cat=k) }}">{{ v }}</a>{% endfor %}
+    {% for k, v in CATEGORIES %}<a class="chip {{ 'on' if cat == k }}" href="{{ url_for('shop.home', cat=k, type=stype, svc=svc) }}">{{ v }}</a>{% endfor %}
   </div>
 </section>
 
@@ -27,8 +32,8 @@
   <div class="hscroll">
     {% for s in featured %}
     <a class="card store-pick" href="{{ url_for('shop.store_page', store_id=s.id) }}">
-      {% if s.profile_image %}<img class="store-avatar" {{ img_attrs('stores', s.profile_image, True, 56) }} alt="" width="56" height="56" loading="lazy" decoding="async">{% else %}<div class="store-ico">{{ {'restaurant':'🍴','pharmacy':'💊','market':'🛒'}.get(s.store_type,'🏪') }}</div>{% endif %}
-      <strong>{{ s.name }}</strong><span class="small muted">{{ s.store_type | type_ar }}{% if s.store_type != 'restaurant' %} · 💬 دردشة{% endif %}</span>
+      {% if s.profile_image %}<img class="store-avatar" {{ img_attrs('stores', s.profile_image, True, 56) }} alt="" width="56" height="56" loading="lazy" decoding="async">{% else %}<div class="store-ico">{{ TYPE_ICONS.get(s.store_type,'🏪') }}</div>{% endif %}
+      <strong>{{ s.name }}</strong><span class="small muted">{{ s.store_type | type_ar(s.service_name) }}{% if s.store_type != 'restaurant' %} · 💬 دردشة{% endif %}</span>
     </a>
     {% endfor %}
   </div>
@@ -56,11 +61,11 @@
     {% for s in stores %}
     <div class="card store-card">
       <a class="store-main" href="{{ url_for('shop.store_page', store_id=s.id) }}">
-        {% if s.profile_image %}<img class="store-avatar" {{ img_attrs('stores', s.profile_image, True, 64) }} alt="صورة {{ s.name }}" width="64" height="64" loading="lazy" decoding="async">{% else %}<div class="store-ico">{{ {'restaurant':'🍴','pharmacy':'💊','market':'🛒'}.get(s.store_type,'🏪') }}</div>{% endif %}
+        {% if s.profile_image %}<img class="store-avatar" {{ img_attrs('stores', s.profile_image, True, 64) }} alt="صورة {{ s.name }}" width="64" height="64" loading="lazy" decoding="async">{% else %}<div class="store-ico">{{ TYPE_ICONS.get(s.store_type,'🏪') }}</div>{% endif %}
         <div>
           <h3>{{ s.name }}{% if s.featured %} <span class="star-badge" title="مرشّح من الإدارة">⭐</span>{% endif %}</h3>
-          <p class="small muted">{{ s.store_type | type_ar }} · {{ s.address }}</p>
-          {% if s.store_type == 'restaurant' %}<p class="small muted">{{ ('🚚 ' ~ ((s.delivery_fee | money) if s.delivery_fee else 'توصيل مجاني')) if s.delivers else '🏃 استلام فقط' }}</p>{% endif %}
+          <p class="small muted">{{ s.store_type | type_ar(s.service_name) }} · {{ s.address }}</p>
+          {% if s.store_type not in CHAT_TYPES %}<p class="small muted">{{ ('🚚 ' ~ ((s.delivery_fee | money) if s.delivery_fee else 'توصيل مجاني')) if s.delivers else '🏃 استلام فقط' }}</p>{% endif %}
           <p class="small">{{ stars(s.avg_rating) }} <span class="muted">({{ s.rating_count }})</span></p>
         </div>
       </a>
@@ -69,18 +74,29 @@
     {% else %}<p class="muted">مفيش متاجر مطابقة.</p>{% endfor %}
   </div>
   {% if store_pages > 1 %}<nav class="pagination" aria-label="صفحات المتاجر">
-    {% for n in range(1, store_pages + 1) %}<a class="page-link {{ 'active' if n == store_page }}" href="{{ url_for('shop.home', q=q, cat=cat, type=stype, page=product_page, spage=n) }}" aria-current="{{ 'page' if n == store_page else 'false' }}">{{ n }}</a>{% endfor %}
+    {% for n in range(1, store_pages + 1) %}<a class="page-link {{ 'active' if n == store_page }}" href="{{ url_for('shop.home', q=q, cat=cat, type=stype, svc=svc, page=product_page, spage=n) }}" aria-current="{{ 'page' if n == store_page else 'false' }}">{{ n }}</a>{% endfor %}
   </nav>{% endif %}
 </section>
 
 {% if show_products %}<section>
-  <h2>{{ 'منيو المطاعم' if not searching else 'نتائج المنتجات' }}</h2>
-  <div class="grid">
-    {% for p in products %}{{ product_card(p, current_path) }}
-    {% else %}<p class="muted">مفيش منتجات مطابقة.</p>{% endfor %}
-  </div>
-  {% if product_pages > 1 %}<nav class="pagination" aria-label="صفحات المنتجات">
-    {% for n in range(1, product_pages + 1) %}<a class="page-link {{ 'active' if n == product_page }}" href="{{ url_for('shop.home', q=q, cat=cat, type=stype, page=n, spage=store_page) }}" aria-current="{{ 'page' if n == product_page else 'false' }}">{{ n }}</a>{% endfor %}
+  <h2>{{ '📋 المنيو' if not searching else 'نتائج المنتجات' }} <span class="muted small">مرتّبة تحت كل متجر</span></h2>
+  {% for grp in menus %}{% set s = grp.store %}
+  <article class="card menu-block">
+    <header class="menu-head">
+      <a class="store-main" href="{{ url_for('shop.store_page', store_id=s.id) }}">
+        {% if s.profile_image %}<img class="store-avatar" {{ img_attrs('stores', s.profile_image, True, 48) }} alt="" width="48" height="48" loading="lazy" decoding="async">{% else %}<div class="store-ico sm">{{ TYPE_ICONS.get(s.store_type, '🏪') }}</div>{% endif %}
+        <div>
+          <h3>{{ s.name }}{% if s.featured %} <span class="star-badge" title="مرشّح من الإدارة">⭐</span>{% endif %}</h3>
+          <p class="small muted">{{ s.store_type | type_ar(s.service_name) }} · {{ stars(s.avg_rating) }} · {{ ('🚚 ' ~ ((s.delivery_fee | money) if s.delivery_fee else 'مجاني')) if s.delivers else '🏃 استلام فقط' }}</p>
+        </div>
+      </a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('shop.store_menu', store_id=s.id) }}">كل المنيو ({{ grp.total }}) ←</a>
+    </header>
+    <div class="menu-row">{% for p in grp.products %}{{ product_card(p, current_path, False) }}{% endfor %}</div>
+  </article>
+  {% else %}<p class="muted">مفيش منتجات مطابقة.</p>{% endfor %}
+  {% if product_pages > 1 %}<nav class="pagination" aria-label="صفحات المنيو">
+    {% for n in range(1, product_pages + 1) %}<a class="page-link {{ 'active' if n == product_page }}" href="{{ url_for('shop.home', q=q, cat=cat, type=stype, svc=svc, page=n, spage=store_page) }}" aria-current="{{ 'page' if n == product_page else 'false' }}">{{ n }}</a>{% endfor %}
   </nav>{% endif %}
 </section>{% endif %}
 {% endblock %}

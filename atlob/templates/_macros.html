@@ -2,14 +2,14 @@
 
 {% macro badge(status) %}<span class="badge b-{{ status }}">{{ status | status_ar }}</span>{% endmacro %}
 
-{% macro img(name, alt='', small=False, px=54) %}{% if name %}{% if name.startswith('https://images.unsplash.com/') %}{% set a = img_profile() == 'a' %}{% set q = 48 if a else 64 %}{% if small %}<img src="{{ name }}?auto=format&fit=crop&w=160&q={{ q }}" srcset="{{ name }}?auto=format&fit=crop&w=160&q={{ q }} 160w, {{ name }}?auto=format&fit=crop&w=240&q={{ q }} 240w" sizes="{{ px }}px" alt="{{ alt }}" width="{{ px }}" height="{{ px }}" loading="lazy" decoding="async">{% else %}{% set ws = [160, 240] if a else [240, 360, 480] %}<img src="{{ name }}?auto=format&fit=crop&w={{ ws[0] }}&q={{ q }}" srcset="{% for w in ws %}{{ name }}?auto=format&fit=crop&w={{ w }}&q={{ q }} {{ w }}w{{ ', ' if not loop.last }}{% endfor %}" sizes="(max-width:560px) 104px, (max-width:860px) 33vw, 240px" alt="{{ alt }}" width="240" height="180" loading="lazy" decoding="async">{% endif %}{% else %}{% if small %}<img {{ img_attrs('products', name, True, px) }} alt="{{ alt }}" width="{{ px }}" height="{{ px }}" loading="lazy" decoding="async">{% else %}<img {{ img_attrs('products', name) }} alt="{{ alt }}" width="240" height="180" loading="lazy" decoding="async">{% endif %}{% endif %}{% else %}<div class="noimg" aria-hidden="true">🍽️</div>{% endif %}{% endmacro %}
+{% macro img(name, alt='', small=False, px=54) %}{% if name %}{% if name.startswith('https://images.unsplash.com/') %}{% set a = img_profile() == 'a' %}{% set q = 48 if a else 64 %}{% if small %}<img src="{{ name }}?auto=format&fit=crop&w=160&q={{ q }}" srcset="{{ name }}?auto=format&fit=crop&w=160&q={{ q }} 160w, {{ name }}?auto=format&fit=crop&w=240&q={{ q }} 240w" sizes="{{ px }}px" alt="{{ alt }}" width="{{ px }}" height="{{ px }}" loading="lazy" decoding="async">{% else %}{% set ws = [160, 240] if a else [240, 360, 480] %}<img src="{{ name }}?auto=format&fit=crop&w={{ ws[0] }}&q={{ q }}" srcset="{% for w in ws %}{{ name }}?auto=format&fit=crop&w={{ w }}&q={{ q }} {{ w }}w{{ ', ' if not loop.last }}{% endfor %}" sizes="(max-width:560px) 104px, (max-width:860px) 33vw, 240px" alt="{{ alt }}" width="240" height="240" loading="lazy" decoding="async">{% endif %}{% else %}{% if small %}<img {{ img_attrs('products', name, True, px) }} alt="{{ alt }}" width="{{ px }}" height="{{ px }}" loading="lazy" decoding="async">{% else %}<img {{ img_attrs('products', name) }} alt="{{ alt }}" width="240" height="240" loading="lazy" decoding="async">{% endif %}{% endif %}{% else %}<div class="noimg" aria-hidden="true">🍽️</div>{% endif %}{% endmacro %}
 
-{% macro product_card(p, next_url) %}
+{% macro product_card(p, next_url, show_store=True) %}
 <article class="card product">
-  <div class="thumb">{{ img(p.image, p.name) }}</div>
+  <div class="thumb" {{ zoom('products', p.image, p.name) }}>{{ img(p.image, p.name) }}</div>
   <div class="pbody">
     <h3>{{ p.name }}</h3>
-    <a class="muted small" href="{{ url_for('shop.store_page', store_id=p.store_id) }}">{{ p.store_name }}</a>
+    {% if show_store %}<a class="muted small" href="{{ url_for('shop.store_page', store_id=p.store_id) }}">{{ p.store_name }}</a>{% endif %}
     {% if p.description %}<p class="small muted clip">{{ p.description }}</p>{% endif %}
     <div class="prow">
       <strong class="price">{{ p.price | money }}</strong>
@@ -30,7 +30,7 @@
 
 {% macro offer_card(o, next_url) %}
 <article class="card product offer">
-  <div class="thumb">{{ img(o.image or o.first_image, o.name) }}<span class="tag">عرض</span></div>
+  <div class="thumb" {{ zoom('products', o.image or o.first_image, o.name) }}>{{ img(o.image or o.first_image, o.name) }}<span class="tag">عرض</span></div>
   <div class="pbody">
     <h3>{{ o.name }}</h3>
     <a class="muted small" href="{{ url_for('shop.store_page', store_id=o.store_id) }}">{{ o.store_name }}</a>

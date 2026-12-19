@@ -24,11 +24,16 @@
   <div class="grid">
     {% for p in products %}
     <article class="card product">
-      <div class="thumb">{{ img(p.image, p.name) }}</div>
+      <div class="thumb" {{ zoom('products', p.image, p.name) }}>{{ img(p.image, p.name) }}</div>
       <div class="pbody">
         <h3>{{ p.name }}</h3>
         <p class="small muted">{{ p.category | cat_ar }}</p>
         <strong class="price">{{ p.price | money }}</strong>
+        <form method="post" action="{{ url_for('store.edit_product_price', pid=p.id) }}" class="priceedit">
+          {{ csrf_field() }}<input type="hidden" name="page" value="{{ page }}">
+          <input name="price" inputmode="decimal" maxlength="10" required placeholder="سعر جديد" aria-label="السعر الجديد لـ {{ p.name }}">
+          <button class="btn btn-sm" type="submit">تعديل السعر</button>
+        </form>
         <form method="post" action="{{ url_for('store.delete_product', pid=p.id) }}" data-confirm="تحذف المنتج ده؟ (أي عرض فيه هيتقفل)">
           {{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">حذف</button>
         </form>

@@ -537,7 +537,7 @@ ANDROID = {"User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/
 IPHONE = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 Version/17.2 Mobile/15E148 Safari/604.1"}
 ha = nc.get(f"/s/{store_id_n}", headers=ANDROID).get_data(as_text=True)
 hi = nc.get(f"/s/{store_id_n}", headers=IPHONE).get_data(as_text=True)
-ok("p=a" in ha and "360w" not in ha and "480w" not in ha and "p=i" not in ha, "أندرويد بياخد صور صغيرة جداً (حد أقصى 240px)")
+ok("p=a" in ha and "360w" not in ha and "480w" not in ha and "p=i" not in re.sub(r'data-zoom="[^"]*"', "", ha), "أندرويد بياخد صور صغيرة جداً (حد أقصى 240px)")
 ok("p=i" in hi and "480w" in hi and "p=a" not in hi, "آيفون بياخد صور بحجم أكبر مناسب لشاشته")
 ok('srcset="' in ha and 'sizes="' in ha and 'loading="lazy"' in ha, "الصور بـ srcset/sizes وتحميل كسول")
 
@@ -784,6 +784,166 @@ ok("01055554433" in tr and "01077665544" in tr and "شحن" in tr and "سحب" i
 ok("01077665544" in admin2.get("/admin/transfers?q=01077665544").get_data(as_text=True) and "01055554433" not in admin2.get("/admin/transfers?q=01077665544").get_data(as_text=True), "البحث برقم التحويل")
 ok("01077665544" not in admin2.get("/admin/transfers?kind=topup").get_data(as_text=True), "فلتر النوع (شحن فقط)")
 ok(admin2.get("/admin/transfers?status=approved").status_code == 200 and cu4.get("/admin/transfers").status_code in (302, 403, 404), "الصفحة للأدمن بس")
+
+
+# ================= كافيه + أخرى + منيو متجمّع + صور بتتكبّر + تعديل السعر + تجديد العرض =================
+import sqlite3, tempfile as _tf
+cafe, oth, cu5 = Client(), Client(), Client()
+r = cafe.post("/register", {"role": "store", "name": "كافيه الأصدقاء", "phone": "01044441001", "address": "شارع الجلاء", "store_type": "cafe", "agree": "1",
+                            "password": "Passw0rd123", "password2": "Passw0rd123"}, follow_redirects=True)
+ok(r.request.path == "/login" and "قيد مراجعة" in r.get_data(as_text=True) or "طلب تسجيل متجرك" in r.get_data(as_text=True), "الكافيه بيقدّم طلب للأدمن زي المطعم")
+r = oth.post("/register", {"role": "store", "name": "مكتبة النور", "phone": "01044441002", "address": "ش المحطة", "store_type": "other", "agree": "1",
+                           "password": "Passw0rd123", "password2": "Passw0rd123"})
+ok("اسم الخدمة" in r.get_data(as_text=True), "نوع «أخرى» لازم اسم خدمة")
+r = oth.post("/register", {"role": "store", "name": "مكتبة النور", "phone": "01044441002", "address": "ش المحطة", "store_type": "other", "service_name": "مكتبة <b>",
+                           "agree": "1", "password": "Passw0rd123", "password2": "Passw0rd123"})
+ok("اسم الخدمة" in r.get_data(as_text=True), "اسم خدمة فيه رموز غريبة مرفوض")
+oth.post("/register", {"role": "store", "name": "مكتبة النور", "phone": "01044441002", "address": "ش المحطة", "store_type": "other", "service_name": "مكتبة",
+                       "agree": "1", "password": "Passw0rd123", "password2": "Passw0rd123"})
+with app.app_context():
+    _d = get_db()
+    ok(_d.execute("SELECT COUNT(*) FROM users WHERE phone IN ('01044441001','01044441002') AND approval='pending' AND is_active=0").fetchone()[0] == 2, "الاتنين pending ومخفيين")
+    ok(_d.execute("SELECT service_name FROM users WHERE phone='01044441002'").fetchone()[0] == "مكتبة", "اسم الخدمة اتسجّل")
+    _d.execute("UPDATE users SET approval='approved', is_active=1 WHERE phone IN ('01044441001','01044441002')")
+    cafe_id = _d.execute("SELECT id FROM users WHERE phone='01044441001'").fetchone()[0]
+    oth_id = _d.execute("SELECT id FROM users WHERE phone='01044441002'").fetchone()[0]
+    _d.commit()
+from atlob import cache as _cache
+_cache.bump("stores", "catalog")
+cafe.login("01044441001", "Passw0rd123"); oth.login("01044441002", "Passw0rd123")
+ok(cafe.get("/store/products").status_code == 200 and oth.get("/store/products").status_code == 200, "الكافيه و«أخرى» عندهم صفحة منتجات")
+for c, nm, pr in ((cafe, "قهوة تركي", "35"), (cafe, "كابتشينو", "50"), (oth, "كراسة رسم", "20"), (oth, "طقم أقلام", "90")):
+    c.post("/store/products", {"name": nm, "price": pr, "category": "coffee" if c is cafe else "other", "description": "", "image": (png((30, 120, 90), (800, 600)), "p.png")}, content_type="multipart/form-data")
+with app.app_context():
+    _p = {r["name"]: r["id"] for r in get_db().execute("SELECT id, name FROM products WHERE name IN ('قهوة تركي','كابتشينو','كراسة رسم','طقم أقلام')")}
+ok(len(_p) == 4, "منتجات الكافيه والأنشطة الأخرى اتضافت")
+cu5.post("/register", {"role": "customer", "name": "عميل منيو", "phone": "01066660005", "address": "القنطرة غرب", "password": "Passw0rd123", "password2": "Passw0rd123"})
+hm = cu5.get("/home").get_data(as_text=True)
+ok("كافيه الأصدقاء" in hm and "مكتبة النور" in hm and "menu-block" in hm, "الرئيسية: كل متجر معاه منيوه تحته (كافيه + أخرى)")
+ok(hm.index("كافيه الأصدقاء") < hm.index("قهوة تركي") or hm.index("menu-block") < hm.index("قهوة تركي"), "المنتج ظاهر تحت متجره")
+ok('data-zoom="' in hm and 'role="button"' in hm, "صور المنتجات قابلة للتكبير")
+ok("🏪 مكتبة" in hm, "اسم الخدمة اتضاف كقسم (chip) في الرئيسية")
+hs = cu5.get("/home?type=other&svc=" + "مكتبة").get_data(as_text=True)
+ok("كراسة رسم" in hs and "قهوة تركي" not in hs, "فلتر الخدمة «مكتبة» بيعرض منتجاتها بس")
+hc = cu5.get("/home?type=cafe&cat=coffee").get_data(as_text=True)
+ok("قهوة تركي" in hc and "كراسة رسم" not in hc, "فلتر كافيه + قسم قهوة")
+ok("كافيه" in cu5.get(f"/s/{cafe_id}").get_data(as_text=True) and "قهوة تركي" in cu5.get(f"/s/{cafe_id}/menu").get_data(as_text=True), "صفحة ومنيو الكافيه")
+ok("مكتبة" in cu5.get(f"/s/{oth_id}").get_data(as_text=True), "صفحة المتجر بتعرض اسم الخدمة")
+# ترقية قاعدة قديمة فيها CHECK قديم
+_d0 = _tf.mkdtemp()
+_old = open("atlob/schema.sql", encoding="utf-8").read().replace("IN ('restaurant','pharmacy','market','cafe','other')", "IN ('restaurant','pharmacy','market')")
+_c0 = sqlite3.connect(_d0 + "/x.db"); _c0.executescript(_old); _c0.close()
+from atlob.db import _allow_new_store_types
+_allow_new_store_types(_d0 + "/x.db")
+_c0 = sqlite3.connect(_d0 + "/x.db")
+_c0.execute("INSERT INTO users (role,name,phone,password_hash,store_type,address) VALUES ('store','ك','01000000111','x','cafe','a')")
+ok(_c0.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "ترقية قاعدة قديمة: كافيه/أخرى اتقبلوا والقاعدة سليمة")
+# تعديل السعر
+r = cafe.post(f"/store/products/{_p['قهوة تركي']}/price", {"price": "42.5"}, follow_redirects=True)
+ok("42.50" in r.get_data(as_text=True), "المتجر يعدّل سعر منتج")
+ok(oth.post(f"/store/products/{_p['قهوة تركي']}/price", {"price": "1"}).status_code == 404, "متجر تاني مايعدّلش سعر منتج مش بتاعه")
+ok("سعر صحيح" in cafe.post(f"/store/products/{_p['قهوة تركي']}/price", {"price": "abc"}, follow_redirects=True).get_data(as_text=True), "سعر غلط مرفوض")
+ok("42.50" in cu5.get(f"/s/{cafe_id}/menu").get_data(as_text=True), "السعر الجديد ظاهر للعميل فوراً")
+cu5.post("/cart/add", {"kind": "p", "id": _p["قهوة تركي"], "qty": "2"})
+ok("85.00" in cu5.get("/cart").get_data(as_text=True), "السلة بتحسب بالسعر الجديد (2 × 42.50)")
+cu5.post("/cart/clear") if False else None
+# عرض: إنشاء + تعديل سعر + تجديد
+r = cafe.post("/store/offers", {"name": "عرض القهوة", "price": "60", "days": "2", "products": [str(_p["قهوة تركي"]), str(_p["كابتشينو"])]}, follow_redirects=True)
+with app.app_context():
+    _o = get_db().execute("SELECT * FROM offers WHERE name='عرض القهوة'").fetchone()
+ok(_o and _o["price"] == 6000, "إنشاء عرض")
+ok("أقل من مجموع" in cafe.post(f"/store/offers/{_o['id']}/price", {"price": "200"}, follow_redirects=True).get_data(as_text=True), "سعر عرض أعلى من المجموع مرفوض")
+cafe.post(f"/store/offers/{_o['id']}/price", {"price": "55"})
+with app.app_context():
+    ok(get_db().execute("SELECT price FROM offers WHERE id=?", (_o["id"],)).fetchone()[0] == 5500, "تعديل سعر العرض")
+    get_db().execute("UPDATE offers SET ends_at='2000-01-01 00:00:00' WHERE id=?", (_o["id"],)); get_db().commit()
+_cache.bump("catalog")
+ok("🔄 تجديد العرض" in cafe.get("/store/offers").get_data(as_text=True), "العرض المنتهي عليه زرار تجديد")
+r = cafe.post(f"/store/offers/{_o['id']}/renew", {"days": "9"}, follow_redirects=True)
+ok("يومين لحد أسبوع" in r.get_data(as_text=True), "مدة تجديد خارج المدى مرفوضة")
+r = cafe.post(f"/store/offers/{_o['id']}/renew", {"days": "5", "price": "50"}, follow_redirects=True)
+with app.app_context():
+    _o2 = get_db().execute("SELECT * FROM offers WHERE id=?", (_o["id"],)).fetchone()
+ok(_o2["is_active"] == 1 and _o2["ends_at"] > "2030-01-01 00:00:00".replace("2030", str(__import__("datetime").datetime.now().year)) and _o2["price"] == 5000, "تجديد العرض المنتهي 5 أيام بسعر جديد")
+ok(oth.post(f"/store/offers/{_o['id']}/renew", {"days": "3"}).status_code == 404, "متجر تاني مايجددش عرض مش بتاعه")
+with app.app_context():
+    get_db().execute("UPDATE products SET is_active=0 WHERE id=?", (_p["كابتشينو"],)); get_db().commit()
+ok("اتحذف" in cafe.post(f"/store/offers/{_o['id']}/renew", {"days": "3"}, follow_redirects=True).get_data(as_text=True), "ماينفعش تجديد عرض فيه منتج محذوف")
+
+
+# ================= إشعارات الجهاز (Web Push) =================
+import json as _json
+from atlob import push as _push
+app.config["PUSH_SYNC"] = True          # إرسال فوري في الاختبارات بدل الخيط الخلفي
+_sent = []
+class _Resp: status_code = 410
+class _Gone(Exception):
+    response = _Resp()
+def _fake_webpush(subscription_info, data=None, **kw):
+    if subscription_info["endpoint"].endswith("/dead"):
+        raise _Gone()
+    _sent.append((subscription_info["endpoint"], _json.loads(data), kw))
+_push.webpush = _fake_webpush
+
+def _jpost(c, url, obj, h=None):
+    return c.c.post(url, data=_json.dumps(obj), content_type="application/json", headers={**(h or {}), "X-CSRF-Token": c.token()})
+def _sub(c, ep, h=None):
+    return _jpost(c, "/push/subscribe", {"endpoint": ep, "keys": {"p256dh": "B" * 87, "auth": "a" * 22}}, h)
+H2 = {"X-Requested-With": "fetch"}
+ok(Client().get("/push/key").status_code in (302, 401, 403), "مفتاح الإشعارات يحتاج تسجيل دخول")
+_key = cu2.get("/push/key").get_json()["key"]
+ok(len(_key) >= 80 and _key.startswith("B"), "مفتاح VAPID العام بيتولّد وبيرجع")
+ok(_sub(cu2, "https://push.example/abc", H2).get_json()["ok"], "العميل يشترك في إشعارات الجهاز")
+ok(_sub(cu2, "http://insecure.example/x", H2).status_code == 400, "اشتراك بـ http مرفوض")
+ok(_sub(Client(), "https://push.example/anon", H2).status_code in (302, 401, 403), "اشتراك من غير تسجيل مرفوض")
+_sub(ph, "https://push.example/store", H2); _sub(ph, "https://push.example/dead", H2)
+admin3 = Client(); admin3.login("01099999999", "AdminNewPass123"); _sub(admin3, "https://push.example/admin", H2)
+# رسالة من المتجر -> إشعار للعميل باسم المتجر ونص الرسالة
+_sent.clear()
+ph.post(f"/chat/{cid}/send", {"body": "الدواء متاح عندنا يا فندم"}, headers={"X-Requested-With": "fetch", "Accept": "application/json"})
+_to_cu = [x for x in _sent if x[0] == "https://push.example/abc"]
+ok(len(_to_cu) == 1 and _to_cu[0][1]["title"] == "💊 صيدلية الشفاء" and _to_cu[0][1]["body"] == "الدواء متاح عندنا يا فندم" and _to_cu[0][1]["url"] == f"/chat/{cid}",
+   "رسالة المتجر: إشعار الجهاز عنوانه اسم الصيدلية ونصه الرسالة ورابطه الدردشة")
+ok(_to_cu[0][2].get("headers", {}).get("Urgency") == "high" and _to_cu[0][2].get("vapid_claims", {}).get("sub", "").startswith("mailto:"), "الإرسال بأولوية عالية وبـ VAPID")
+ok(not [x for x in _sent if x[0] in ("https://push.example/store", "https://push.example/admin")], "الإشعار مابيروحش لغير المستلم")
+# رسالة من العميل -> للمتجر (باسم العميل)
+_sent.clear()
+cu2.post(f"/chat/{cid}/send", {"body": "ممكن توصيل؟"}, headers={"X-Requested-With": "fetch", "Accept": "application/json"})
+_to_st = [x for x in _sent if x[0] == "https://push.example/store"]
+ok(len(_to_st) == 1 and _to_st[0][1]["title"] == "👤 عميل دردشة" and _to_st[0][1]["body"] == "ممكن توصيل؟", "رسالة العميل: إشعار للمتجر باسم العميل ونصه")
+ok(get_db is not None and not [x for x in _sent if x[0].endswith("/dead")], "الاشتراك الميت ما اتسجّلش كنجاح")
+with app.app_context():
+    ok(get_db().execute("SELECT COUNT(*) FROM push_subs WHERE endpoint LIKE '%/dead'").fetchone()[0] == 0, "الاشتراك الميت (410) اتمسح تلقائياً")
+# شات الطلب
+_sent.clear()
+ph.post(f"/order/{o['id']}/messages", {"body": "طلبك خرج للتوصيل"})
+_oc = [x for x in _sent if x[0] == "https://push.example/abc"]
+ok(len(_oc) == 1 and "صيدلية الشفاء" in _oc[0][1]["title"] and f"#{o['id']}" in _oc[0][1]["title"] and _oc[0][1]["body"] == "طلبك خرج للتوصيل" and _oc[0][1]["url"] == f"/order/{o['id']}",
+   "شات الطلب: إشعار الجهاز للعميل باسم المتجر ونص رسالته")
+# إشعار للأدمن (طلب شحن)
+_sent.clear()
+cu4.post("/wallet/topup", {"method": "vodafone", "from_number": "01011112222", "amount": "100", "proof": (png((77, 1, 9), (320, 240)), "p.png")}, content_type="multipart/form-data")
+_adm = [x for x in _sent if x[0] == "https://push.example/admin"]
+ok(len(_adm) == 1 and "طلب شحن" in _adm[0][1]["title"] and "01011112222" in _adm[0][1]["body"] and _adm[0][1]["url"] == "/admin/topups", "الأدمن بيوصله إشعار جهاز بطلب الشحن وتفاصيله")
+# اختبار إشعار تجريبي + إلغاء اشتراك
+_sent.clear()
+ok(_jpost(cu2, "/push/test", {}, H2).get_json()["ok"] and any("تم تفعيل الإشعارات" in x[1]["title"] for x in _sent), "زرار الإشعار التجريبي")
+_jpost(cu2, "/push/unsubscribe", {"endpoint": "https://push.example/abc"}, H2)
+_sent.clear()
+ph.post(f"/chat/{cid}/send", {"body": "بعد الإلغاء"}, headers={"X-Requested-With": "fetch", "Accept": "application/json"})
+ok(not [x for x in _sent if x[0] == "https://push.example/abc"], "بعد إلغاء الاشتراك مفيش إشعارات للجهاز ده")
+# جهاز واحد لمستخدمين (تسجيل دخول بحساب تاني)
+_sub(cu3, "https://push.example/shared", H2); _sub(cu2, "https://push.example/shared", H2)
+with app.app_context():
+    _r = get_db().execute("SELECT user_id FROM push_subs WHERE endpoint='https://push.example/shared'").fetchall()
+ok(len(_r) == 1 and _r[0][0] == cu2_id, "نفس الجهاز بيتنقل للحساب الأخير اللي سجّل دخول")
+# SW + manifest + أيقونات
+_sw = Client().get("/sw.js"); _t = _sw.get_data(as_text=True)
+ok("addEventListener('push'" in _t and "showNotification" in _t and "notificationclick" in _t and "icon-192.png" in _t and "dir: 'rtl'" in _t, "الـ Service Worker بيعرض إشعارات الجهاز بلوجو واتجاه عربي")
+_mf = Client().get("/manifest.webmanifest")
+ok(_mf.status_code == 200 and "manifest" in _mf.content_type and _json.loads(_mf.get_data(as_text=True))["display"] == "standalone", "manifest للتطبيق (مطلوب لإشعارات الآيفون)")
+ok(Client().get("/static/img/icon-192.png").status_code == 200 and Client().get("/static/img/badge-96.png").status_code == 200, "أيقونات الإشعار موجودة")
+ok('rel="manifest"' in cu2.get("/chats").get_data(as_text=True) and "apple-touch-icon" in cu2.get("/chats").get_data(as_text=True), "الصفحة بتربط الـ manifest وأيقونة الآيفون")
 
 print("\n" + ("كل الاختبارات نجحت ✅" if not ok.failed else f"{ok.failed} اختبار فشل ❌"))
 sys.exit(1 if ok.failed else 0)

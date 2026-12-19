@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   phone TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  store_type TEXT CHECK (store_type IS NULL OR store_type IN ('restaurant','pharmacy','market')),
+  store_type TEXT CHECK (store_type IS NULL OR store_type IN ('restaurant','pharmacy','market','cafe','other')),
   address TEXT NOT NULL DEFAULT '',
   profile_image TEXT,
   balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0),
@@ -234,3 +234,16 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_cm_chat ON chat_messages(chat_id, id);
 CREATE INDEX IF NOT EXISTS idx_cm_image ON chat_messages(image) WHERE image IS NOT NULL;
+
+-- اشتراكات إشعارات الجهاز (Web Push): بتوصّل الإشعار حتى لو الموقع مقفول
+CREATE TABLE IF NOT EXISTS push_subs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  ua TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_ok TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id);

@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#2f7f79">
+  <link rel="manifest" href="{{ url_for('manifest') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+  <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="اطلب القنطرة"><meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="color-scheme" content="light">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}اطلب القنطرة{% endblock %} · اطلب القنطرة</title>
@@ -45,7 +49,7 @@
       {% endif %}
     </nav>
     <div class="userbox">
-      <a class="bell" id="bell" href="{{ url_for('common.notifications') }}" data-last="{{ last_notif }}" aria-label="الإشعارات">🔔<span class="pill" id="bell-pill" {{ 'hidden' if not unread }}>{{ unread }}</span></a>
+      <a class="bell" id="bell" href="{{ url_for('common.notifications') }}" data-last="{{ last_notif }}" data-uid="{{ me.id }}" aria-label="الإشعارات">🔔<span class="pill" id="bell-pill" {{ 'hidden' if not unread }}>{{ unread }}</span></a>
       <button type="button" class="icon-btn snd" id="snd" aria-label="صوت الإشعارات" title="صوت الإشعارات">🔔</button>
       {% if me.role != 'admin' %}<span class="balance" id="balance" title="رصيدك">{{ me.balance | money }}</span>{% endif %}
       <form method="post" action="{{ url_for('auth.logout') }}" data-nolive>{{ csrf_field() }}<button class="btn btn-ghost btn-sm" type="submit">خروج</button></form>

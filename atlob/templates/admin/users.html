@@ -9,7 +9,7 @@
 <div class="card table-wrap"><table>
   <thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th>{% if role == 'store' %}<th>النوع</th>{% endif %}<th>الرصيد</th><th>التسجيل</th><th>الحالة</th><th></th></tr></thead>
   <tbody>{% for u in rows %}
-    <tr><td>{{ u.id }}</td><td>{{ u.name }}</td><td><bdi>{{ u.phone }}</bdi></td>{% if role == 'store' %}<td>{{ u.store_type | type_ar }}</td>{% endif %}
+    <tr><td>{{ u.id }}</td><td>{{ u.name }}</td><td><bdi>{{ u.phone }}</bdi></td>{% if role == 'store' %}<td>{{ u.store_type | type_ar(u.service_name) }}</td>{% endif %}
       <td>{{ u.balance | money }}</td><td>{{ u.created_at | d }}</td>
       <td><span class="badge {{ 'b-accepted' if u.is_active else 'b-rejected' }}">{{ 'مفعّل' if u.is_active else 'موقوف' }}</span>{% if u.featured %} <span class="star-badge" title="مرشّح">⭐</span>{% endif %}</td>
       <td class="actions">{% if role == 'store' and u.is_active %}<form method="post" action="{{ url_for('admin.feature_user', uid=u.id) }}" data-nolive>{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}"><button class="btn btn-sm {{ '' if u.featured else 'btn-ghost' }}" type="submit">{{ '⭐ إلغاء الترشيح' if u.featured else '☆ رشّح للناس' }}</button></form>{% endif %}<form method="post" action="{{ url_for('admin.toggle_user', uid=u.id) }}" data-confirm="تغيير حالة الحساب؟">{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}">

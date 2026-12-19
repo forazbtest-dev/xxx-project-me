@@ -267,7 +267,9 @@
     p.textContent = n; p.hidden = !n;
     document.title = (n ? '(' + n + ') ' : '') + baseTitle;
   }
+  var pushOn = false, pollNotifNow = function () {};
   function browserNotify(n) {
+    if (pushOn) return false;   // إشعار الجهاز (Push) بيغطي الحالة دي
     if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
       var x = new Notification(n.title, { body: n.body || '', tag: 'atlob-' + n.id });
@@ -277,7 +279,7 @@
   }
   if (bell) {
     var last = parseInt(bell.getAttribute('data-last'), 10) || 0, busy = false, nfails = 0;
-    var pollNotif = function () {
+    var pollNotif = pollNotifNow = function () {
       if (busy || navigator.onLine === false) return; busy = true;
       req('/notifications/poll?after=' + last, { headers: { 'X-Poll': '1', Accept: 'application/json' } }).then(function (r) {
         if (r.redirected && /\/login/.test(r.url)) { location.assign(r.url); return null; }
@@ -347,8 +349,9 @@
   function syncReg(reg) {
     var role = $('input[name=role]:checked', reg), isStore = role && role.value === 'store';
     $('#storetype').classList.toggle('hidden', !isStore);
-    var st = $('select[name=store_type]', reg), isRest = isStore && st && st.value === 'restaurant';
-    var terms = $('#storeterms'); if (terms) terms.classList.toggle('hidden', !isRest);  // الإقرار وطلب الأدمن للمطاعم بس
+    var st = $('select[name=store_type]', reg), isRest = isStore && st && /^(restaurant|cafe|other)$/.test(st.value);
+    var sw = $('#servicewrap'); if (sw) { var other = isStore && st && st.value === 'other'; sw.classList.toggle('hidden', !other); var si = $('input', sw); if (si) si.required = !!other; }
+    var terms = $('#storeterms'); if (terms) terms.classList.toggle('hidden', !isRest);  // الإقرار وطلب الأدمن (مطعم / كافيه / أخرى)
     var rb = $('#regbtn'); if (rb) rb.textContent = isRest ? 'إرسال طلب التسجيل للإدارة' : 'إنشاء الحساب';
     $('#namelabel').textContent = isStore ? 'اسم المتجر' : 'الاسم';
   }
@@ -366,7 +369,7 @@
   }
   var unlockBtn = null;
   function showUnlock() {   // المتصفح بيمنع الصوت لحد أول لمسة: نطلب منه يفعّله بضغطة
-    if (muted || unlockBtn || !$('#snd')) return;
+    if (muted || unlockBtn || !$('#snd') || $('.push-banner')) return;
     unlockBtn = document.createElement('button');
     unlockBtn.type = 'button'; unlockBtn.className = 'snd-unlock'; unlockBtn.textContent = '🔔 اضغط لتفعيل صوت الإشعارات';
     unlockBtn.addEventListener('click', function () { unlockAudio(); setTimeout(function () { lastDing = 0; ding(); }, 80); hideUnlock(); });
@@ -554,6 +557,135 @@
     }
     amt.addEventListener('input', upd);
     if (all) all.addEventListener('click', function () { amt.value = (bal / 100).toFixed(2).replace(/\.00$/, ''); upd(); amt.focus(); });
+  })();
+
+
+  // ---------- إشعارات الجهاز (Web Push): بتوصل حتى لو الموقع أو المتصفح مقفول ----------
+  (function pushSetup() {
+    var bell = $('#bell'); if (!bell) return;   // مش مسجّل دخول
+    var uid = bell.getAttribute('data-uid') || '0';
+    var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+    var ua = navigator.userAgent || '';
+    var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+    var banner = null;
+    function csrf() { var m = $('meta[name=csrf-token]'); return m ? m.content : ''; }
+    function post(url, body, extra) {
+      return req(url, Object.assign({ method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf(), Accept: 'application/json' }, body: JSON.stringify(body || {}) }, extra || {}));
+    }
+    function b64(str) {
+      var pad = '='.repeat((4 - str.length % 4) % 4), raw = atob((str + pad).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+      return a;
+    }
+    function hide() { if (banner) { banner.remove(); banner = null; } }
+    function show(html, actions) {
+      if (banner || sessionStorageGet('atlob-pushno') === '1') return;
+      banner = document.createElement('div'); banner.className = 'push-banner'; banner.setAttribute('role', 'dialog');
+      banner.innerHTML = '<p>' + html + '</p><div class="pb-actions"></div>';
+      actions.forEach(function (a) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm' + (a.ghost ? ' btn-ghost' : ''); b.textContent = a.text;
+        b.addEventListener('click', a.fn); $('.pb-actions', banner).appendChild(b);
+      });
+      document.body.appendChild(banner);
+    }
+    function sessionStorageGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+    function sessionStorageSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+
+    function getSub() {
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (sub) return sub;
+          return req('/push/key', { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
+            return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(j.key) });
+          });
+        });
+      });
+    }
+    function sync(sub, test) {
+      return post('/push/subscribe', sub.toJSON()).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.ok) { pushOn = true; sessionStorageSet('atlob-push-' + uid, '1'); if (test) post('/push/test'); }
+        return j;
+      });
+    }
+    function enable() {
+      var go = function (perm) {
+        if (perm !== 'granted') { toast('الإشعارات متمنوعة. فعّلها من إعدادات المتصفح للموقع ده.', 'err'); hide(); return; }
+        getSub().then(function (sub) { return sync(sub, true); }).then(function (j) {
+          if (j && j.ok) { toast('تم تفعيل إشعارات الجهاز ✓', 'ok'); hide(); unlockAudio(); setTimeout(ding, 120); }
+          else toast('تعذر تفعيل الإشعارات. جرّب تاني.', 'err');
+        }).catch(function () { toast('المتصفح ده مش بيدعم الإشعارات أو اتمنعت.', 'err'); });
+      };
+      try {
+        var pr = Notification.requestPermission(go);   // سفاري القديم بيستخدم callback
+        if (pr && pr.then) pr.then(go);
+      } catch (e) { toast('تعذر طلب إذن الإشعارات.', 'err'); }
+    }
+
+    if (!supported) {
+      // آيفون: الإشعارات بتشتغل بس لو الموقع متضاف للشاشة الرئيسية
+      if (ios && !standalone && window.isSecureContext) {
+        show('📲 <strong>عشان الإشعارات تشتغل على الآيفون:</strong> افتح الموقع من Safari ← اضغط زرار المشاركة ← «إضافة إلى الشاشة الرئيسية» ← افتحه من الأيقونة وفعّل الإشعارات.',
+             [{ text: 'تمام', fn: function () { sessionStorageSet('atlob-pushno', '1'); hide(); } }]);
+      }
+      return;
+    }
+    // رسالة من الـ Service Worker لما يوصل Push والصفحة مفتوحة: صوت + تحديث فوري
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.type === 'push') { ding(); pollNotifNow(); }
+    });
+    // تسجيل الخروج: نلغي اشتراك الجهاز عشان إشعارات الحساب ده ما تظهرش لمستخدم تاني على نفس الجهاز
+    document.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f || !f.getAttribute || !/\/logout$/.test(f.getAttribute('action') || '')) return;
+      navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+        if (sub) post('/push/unsubscribe', { endpoint: sub.endpoint }, { keepalive: true });
+      }).catch(function () {});
+    }, true);
+
+    var perm = Notification.permission;
+    if (perm === 'granted') {
+      if (sessionStorageGet('atlob-push-' + uid) === '1') { pushOn = true; return; }
+      getSub().then(function (sub) { return sync(sub, false); }).catch(function () {});
+    } else if (perm === 'default') {
+      setTimeout(function () {
+        show('🔔 <strong>فعّل إشعارات الجهاز:</strong> هتوصلك رسايل المطاعم والطلبات الجديدة باسم المرسل ونص رسالته وبصوت، حتى لو الموقع مقفول.',
+             [{ text: 'فعّل الإشعارات', fn: enable }, { text: 'مش دلوقتي', ghost: true, fn: function () { sessionStorageSet('atlob-pushno', '1'); hide(); } }]);
+      }, 1500);
+    }
+  })();
+
+
+  // ---------- تكبير صورة المنتج بالضغط (ويتقفل بالضغط برّا أو ✕ أو Esc) ----------
+  (function lightbox() {
+    var box = null, lastFocus = null;
+    function close() {
+      if (!box) return;
+      box.remove(); box = null; document.body.classList.remove('lb-open');
+      if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+    }
+    function open(src, alt) {
+      close(); lastFocus = document.activeElement;
+      box = document.createElement('div'); box.className = 'lightbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', alt || 'صورة');
+      var fig = document.createElement('figure'), im = document.createElement('img'), x = document.createElement('button');
+      im.alt = alt || ''; im.decoding = 'async'; im.src = src;
+      x.type = 'button'; x.className = 'lb-close'; x.textContent = '✕'; x.setAttribute('aria-label', 'إغلاق');
+      fig.appendChild(im);
+      if (alt) { var c = document.createElement('figcaption'); c.textContent = alt; fig.appendChild(c); }
+      box.appendChild(fig); box.appendChild(x);
+      box.addEventListener('click', function (e) { if (e.target !== im) close(); });
+      document.body.appendChild(box); document.body.classList.add('lb-open'); x.focus();
+    }
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('[data-zoom]') : null;
+      if (t) { e.preventDefault(); open(t.getAttribute('data-zoom'), t.getAttribute('data-alt')); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close();
+      else if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.hasAttribute && e.target.hasAttribute('data-zoom')) {
+        e.preventDefault(); open(e.target.getAttribute('data-zoom'), e.target.getAttribute('data-alt'));
+      }
+    });
   })();
 
 })();

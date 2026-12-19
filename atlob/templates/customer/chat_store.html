@@ -6,7 +6,7 @@
   {% if store.profile_image %}<img class="store-avatar big" {{ img_attrs('stores', store.profile_image, True, 88) }} alt="صورة {{ store.name }}" width="88" height="88" decoding="async">{% else %}<div class="store-ico big">{{ {'pharmacy':'💊','market':'🛒'}.get(store.store_type,'🏪') }}</div>{% endif %}
   <div>
     <h1>{{ store.name }}</h1>
-    <p class="muted">{{ store.store_type | type_ar }} · {{ store.address }}</p>
+    <p class="muted">{{ store.store_type | type_ar(store.service_name) }} · {{ store.address }}</p>
     <p>{{ stars(store.avg_rating) }} <span class="muted">{{ '%.1f' % store.avg_rating }} ({{ store.rating_count }} تقييم)</span></p>
   </div>
 </section>

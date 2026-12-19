@@ -38,17 +38,44 @@ def tx(db):
         db.execute("COMMIT")
 
 
+def _allow_new_store_types(path):
+    """قواعد البيانات القديمة فيها CHECK على أنواع المتجر؛ SQLite مابيعدّلهوش بـ ALTER فبنعدّل نص التعريف نفسه
+    (توسيع القيم المسموحة بس، من غير ما نلمس أي بيانات) بالطريقة الرسمية writable_schema."""
+    con = sqlite3.connect(path)
+    try:
+        row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()
+        if not row or "'other'" in row[0]:
+            return
+        new = row[0].replace("IN ('restaurant','pharmacy','market')", "IN ('restaurant','pharmacy','market','cafe','other')")
+        if new == row[0]:
+            return
+        ver = con.execute("PRAGMA schema_version").fetchone()[0]
+        con.execute("PRAGMA writable_schema=ON")
+        con.execute("UPDATE sqlite_master SET sql=? WHERE type='table' AND name='users'", (new,))
+        con.execute(f"PRAGMA schema_version={ver + 1}")
+        con.execute("PRAGMA writable_schema=OFF")
+        con.commit()
+        if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("integrity_check failed after relaxing users.store_type CHECK")
+    finally:
+        con.close()
+
+
 def init_db(app):
     schema = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
     con = sqlite3.connect(app.config["DATABASE"])
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(schema)
+    con.commit()
+    con.close()
+    _allow_new_store_types(app.config["DATABASE"])
+    con = sqlite3.connect(app.config["DATABASE"])
     cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
     for col, ddl in (("totp_secret", "TEXT"), ("totp_last", "INTEGER NOT NULL DEFAULT 0"), ("profile_image", "TEXT")):
         if col not in cols:  # ترقية قواعد البيانات القديمة
             con.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
     # المتجر الجديد بيقدّم طلب للأدمن (pending) ولا يدخل إلا بعد الموافقة؛ الحسابات القديمة تفضل approved
-    for col, ddl in (("approval", "TEXT NOT NULL DEFAULT 'approved'"), ("terms_at", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0")):
+    for col, ddl in (("approval", "TEXT NOT NULL DEFAULT 'approved'"), ("terms_at", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"), ("service_name", "TEXT NOT NULL DEFAULT ''")):
         if col not in cols:
             con.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
     # التوصيل: المطعم بيحدد هل بيوصّل وقيمة التوصيل، والعميل بيختار استلام أو توصيل لكل طلب

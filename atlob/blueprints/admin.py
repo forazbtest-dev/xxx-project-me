@@ -141,7 +141,7 @@ def withdrawals():
     db = get_db()
     status = request.args.get("status", "pending")
     where, args = ("WHERE w.status=?", (status,)) if status in ("pending", "approved", "rejected") else ("", ())
-    rows = db.execute(f"""SELECT w.*, u.name, u.phone, u.store_type, u.balance AS current_balance FROM withdrawals w JOIN users u ON u.id=w.user_id
+    rows = db.execute(f"""SELECT w.*, u.name, u.phone, u.store_type, u.service_name, u.balance AS current_balance FROM withdrawals w JOIN users u ON u.id=w.user_id
                           {where} ORDER BY w.id DESC LIMIT 100""", args).fetchall()
     return render_template("admin/withdrawals.html", rows=rows, status=status)
 

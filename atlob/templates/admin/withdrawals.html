@@ -10,7 +10,7 @@
 <div data-region="withdrawals">
 {% for w in rows %}
 <article class="card">
-  <div class="between"><strong>طلب #{{ w.id }} · {{ w.name }} ({{ w.store_type | type_ar }})</strong>{{ badge(w.status) }}</div>
+  <div class="between"><strong>طلب #{{ w.id }} · {{ w.name }} ({{ w.store_type | type_ar(w.service_name) }})</strong>{{ badge(w.status) }}</div>
   <p class="small muted"><bdi>{{ w.phone }}</bdi> · {{ w.created_at | dt }}</p>
   <p class="balbox">💰 الرصيد الفعلي للمتجر وقت الطلب: <strong>{{ w.balance_before | money if w.balance_before is not none else '—' }}</strong>
     · رصيده الحالي: <strong>{{ w.current_balance | money }}</strong></p>

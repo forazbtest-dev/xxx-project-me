@@ -106,7 +106,9 @@ def order_message(oid):
     recipient = o["store_id"] if g.user["role"] == "customer" else o["customer_id"]
     with tx(db):
         db.execute("INSERT INTO order_messages (order_id, sender_id, body) VALUES (?,?,?)", (oid, g.user["id"], body))
-        notify(db, recipient, f"رسالة جديدة على الطلب #{oid}", f"{g.user['name']}: {body[:100]}", f"/order/{oid}", "chat")
+        icon = {"restaurant": "🍴", "pharmacy": "💊", "market": "🛒"}.get(g.user["store_type"], "🏪") if g.user["role"] == "store" else "👤"
+        notify(db, recipient, f"رسالة جديدة على الطلب #{oid}", f"{g.user['name']}: {body[:100]}", f"/order/{oid}", "chat",
+               push=(f"{icon} {g.user['name']} · طلب #{oid}", body), tag=f"order-{oid}")
     return redirect(url_for("common.order_view", oid=oid))
 
 

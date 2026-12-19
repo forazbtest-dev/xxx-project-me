@@ -72,7 +72,7 @@ form.inline{display:inline} .actions{display:flex;gap:8px;flex-wrap:wrap;align-i
 
 /* product */
 .product{padding:0;overflow:hidden;display:flex;flex-direction:column}
-.thumb{aspect-ratio:4/3;background:#ece8dd;position:relative}
+.thumb{aspect-ratio:1/1;background:#ece8dd;position:relative}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .noimg{display:grid;place-items:center;height:100%;font-size:2.4rem}
 .tag{position:absolute;top:8px;inset-inline-start:8px;background:var(--accent);color:#fff;border-radius:8px;padding:1px 10px;font-size:.78rem;font-weight:700}
@@ -367,12 +367,12 @@ img{image-rendering:auto}
 @keyframes shimmer{to{background-position:-200% 0}}
 @media(max-width:560px){
   .grid:has(.product){grid-template-columns:1fr;gap:10px}
-  .product{flex-direction:row;align-items:stretch;contain-intrinsic-size:auto 118px}
-  .product .thumb{width:104px;flex:none;aspect-ratio:1}
-  .product .pbody{padding:8px 10px;gap:2px;min-width:0}
-  .product .pbody h3{font-size:.98rem;margin:0;line-height:1.35}
-  .product .addrow{margin-top:4px} .product .addrow .qty{width:52px;padding:4px 6px}
-  .product .addrow .btn{flex:1}
+  .grid .product{flex-direction:row;align-items:stretch;contain-intrinsic-size:auto 118px}
+  .grid .product .thumb{width:104px;flex:none;aspect-ratio:1}
+  .grid .product .pbody{padding:8px 10px;gap:2px;min-width:0}
+  .grid .product .pbody h3{font-size:.98rem;margin:0;line-height:1.35}
+  .grid .product .addrow{margin-top:4px} .product .addrow .qty{width:52px;padding:4px 6px}
+  .grid .product .addrow .btn{flex:1}
 }
 /* تنقّل أنعم بين الصفحات (المتصفحات اللي تدعمه) */
 @view-transition{navigation:auto}
@@ -507,3 +507,45 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .chatroom{height:calc(100dvh - 20px);min-height:260px}
   .chat-head{display:none}
 }
+
+/* بانر تفعيل إشعارات الجهاز */
+.push-banner{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:75;margin-inline:auto;max-width:460px;background:#fff;border:1px solid var(--line);border-inline-start:5px solid var(--primary);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.22);animation:pop .35s ease}
+.push-banner p{margin:0 0 10px;line-height:1.7;font-size:.93rem}
+.pb-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* ===== صور مربعة بإطار + تكبير بالضغط ===== */
+.thumb,.mthumb{border-radius:12px;overflow:hidden;border:1px solid #e6e1d4}
+.thumb[data-zoom],.mthumb[data-zoom]{cursor:zoom-in}
+.thumb[data-zoom]:focus-visible,.mthumb[data-zoom]:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.card.product .thumb{border-radius:12px 12px 0 0;border-width:0 0 1px}
+.lightbox{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(15,20,20,.88);padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));animation:lbin .18s ease;cursor:zoom-out}
+.lightbox figure{margin:0;max-width:min(96vw,900px);max-height:92dvh;display:flex;flex-direction:column;align-items:center;gap:10px}
+.lightbox img{max-width:100%;max-height:82dvh;border-radius:14px;background:#222 linear-gradient(100deg,#333 30%,#444 50%,#333 70%);box-shadow:0 12px 50px rgba(0,0,0,.5);object-fit:contain}
+.lightbox figcaption{color:#fff;font-weight:600;text-align:center}
+.lightbox .lb-close{position:absolute;top:max(12px,env(safe-area-inset-top));inset-inline-end:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:1.4rem;cursor:pointer}
+.lightbox .lb-close:hover{background:rgba(255,255,255,.3)}
+@keyframes lbin{from{opacity:0}to{opacity:1}}
+body.lb-open{overflow:hidden}
+
+/* ===== المنيو تحت كل متجر ===== */
+.menu-block{padding:12px 14px;margin-bottom:14px}
+.menu-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.menu-head .store-main{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;min-width:0}
+.menu-head h3{margin:0}.menu-head p{margin:2px 0 0}
+.store-ico.sm{width:48px;height:48px;font-size:1.4rem}
+.menu-row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 8px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.menu-row .product{flex:none;width:158px;scroll-snap-align:start;margin:0;flex-direction:column}
+@media(min-width:900px){
+  .menu-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));overflow:visible}
+  .menu-row .product{width:auto}
+}
+
+/* تعديل السعر / تجديد العرض */
+.priceedit{display:flex;gap:6px;align-items:center;margin-top:6px}
+.priceedit input{flex:1;min-width:0;margin:0;padding:6px 10px}
+.offer-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.offer-edit{min-width:230px}
+.offer-edit summary{list-style:none;cursor:pointer;display:inline-block}
+.offer-edit summary::-webkit-details-marker{display:none}
+.offer-edit[open]{flex-basis:100%}
+.offer-edit .stack{display:grid;gap:8px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fbfaf6}

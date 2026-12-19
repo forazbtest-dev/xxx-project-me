@@ -106,3 +106,21 @@ def attrs(kind, name, small=False, px=54):
     mid = 160 if small else ws[0]
     srcset = ", ".join(f"{base}?w={w}&amp;p={p} {w}w" for w in ws)
     return Markup(f'src="{base}?w={mid}&amp;p={p}" srcset="{srcset}" sizes="{sizes}"')
+
+
+def url_for_width(kind, name, w=480):
+    """رابط صورة بعرض أكبر للمعاينة عند الضغط (بيتحمّل وقت الضغط بس). صور unsplash التجريبية بتاخد w في الرابط."""
+    if not name:
+        return ""
+    if str(name).startswith("https://"):
+        return f"{name}?auto=format&fit=crop&w={w}&q=70"
+    route = "common.product_image" if kind == "products" else "common.store_image"
+    return url_for(route, name=name) + f"?w={snap(w)}&p=i"
+
+
+def zoom_attrs(kind, name, alt=""):
+    """خصائص تخلّي الصورة تتكبّر لما تتضغط (لايت بوكس). مفيش صورة = مفيش تكبير."""
+    from markupsafe import Markup, escape
+    if not name:
+        return Markup("")
+    return Markup(f'data-zoom="{escape(url_for_width(kind, name, 480))}" data-alt="{escape(alt)}" role="button" tabindex="0" aria-label="تكبير الصورة: {escape(alt)}"')

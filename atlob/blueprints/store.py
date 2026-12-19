@@ -193,6 +193,34 @@ def products():
     return render_template("store/products.html", products=rows, page=page, pages=pages, total=total)
 
 
+@bp.route("/products/<int:pid>/price", methods=["POST"])
+@store_only
+def edit_product_price(pid):
+    """تعديل سعر منتج. الطلبات القديمة بتفضل بسعرها وقت الطلب، والسلات بتتحسب بالسعر الجديد."""
+    price = parse_money(request.form.get("price"), 1, MAX_PRICE)
+    if price is None:
+        flash(f"اكتب سعر صحيح (من 1 لـ {MAX_PRICE // 100:,} جنيه).", "error")
+        return redirect(url_for("store.products", page=request.form.get("page", 1, type=int)))
+    db = get_db()
+    warn = []
+    with tx(db):
+        cur = db.execute("UPDATE products SET price=? WHERE id=? AND store_id=? AND is_active=1", (price, pid, g.user["id"]))
+        if cur.rowcount != 1:
+            abort(404)
+        # عروض شغالة فيها المنتج ده: لو سعر العرض بقى مش أقل من مجموع المنتجات ننبّه صاحب المتجر
+        for o in db.execute("""SELECT o.id, o.name, o.price,
+                                      (SELECT SUM(p.price) FROM offer_items oi2 JOIN products p ON p.id=oi2.product_id WHERE oi2.offer_id=o.id) AS tot
+                               FROM offers o JOIN offer_items oi ON oi.offer_id=o.id
+                               WHERE oi.product_id=? AND o.is_active=1 AND o.ends_at > ?""", (pid, now_str())).fetchall():
+            if o["price"] >= (o["tot"] or 0):
+                warn.append(o["name"])
+    cache.bump("catalog")
+    flash(f"تم تعديل السعر إلى {fmt_money(price)} ✓", "ok")
+    if warn:
+        flash("⚠️ راجع سعر العرض: " + "، ".join(warn) + " (بقى مش أقل من مجموع منتجاته).", "error")
+    return redirect(url_for("store.products", page=request.form.get("page", 1, type=int)))
+
+
 @bp.route("/products/<int:pid>/delete", methods=["POST"])
 @store_only
 def delete_product(pid):
@@ -263,6 +291,66 @@ def offers():
     rows = db.execute("""SELECT o.*, (SELECT GROUP_CONCAT(p.name, ' + ') FROM offer_items oi JOIN products p ON p.id=oi.product_id
                          WHERE oi.offer_id=o.id) AS items FROM offers o WHERE o.store_id=? ORDER BY o.id DESC LIMIT 30""", (sid,)).fetchall()
     return render_template("store/offers.html", offers=rows, my_products=my_products, now=now_str())
+
+
+def _offer_total(db, oid):
+    return db.execute("""SELECT COALESCE(SUM(p.price),0), COUNT(*), COALESCE(SUM(p.is_active),0) FROM offer_items oi
+                         JOIN products p ON p.id=oi.product_id WHERE oi.offer_id=?""", (oid,)).fetchone()
+
+
+@bp.route("/offers/<int:oid>/price", methods=["POST"])
+@store_only
+def edit_offer_price(oid):
+    """تعديل سعر عرض موجود (لازم يفضل أقل من مجموع أسعار منتجاته)."""
+    db = get_db()
+    price = parse_money(request.form.get("price"), 1, MAX_PRICE * 5)
+    with tx(db):
+        o = db.execute("SELECT id FROM offers WHERE id=? AND store_id=?", (oid, g.user["id"])).fetchone()
+        if not o:
+            abort(404)
+        total, n, active = _offer_total(db, oid)
+        if price is None or price >= total:
+            flash(f"سعر العرض لازم يكون أقل من مجموع أسعار المنتجات ({fmt_money(total)}).", "error")
+            return redirect(url_for("store.offers"))
+        db.execute("UPDATE offers SET price=? WHERE id=?", (price, oid))
+    cache.bump("catalog")
+    flash(f"تم تعديل سعر العرض إلى {fmt_money(price)} ✓", "ok")
+    return redirect(url_for("store.offers"))
+
+
+@bp.route("/offers/<int:oid>/renew", methods=["POST"])
+@store_only
+def renew_offer(oid):
+    """تجديد عرض (منتهي أو شغال) لمدة 2-7 أيام من دلوقتي، مع إمكانية تغيير سعره."""
+    db = get_db()
+    try:
+        days = int(request.form.get("days", ""))
+    except ValueError:
+        days = 0
+    raw = (request.form.get("price") or "").strip()
+    with tx(db):
+        o = db.execute("SELECT * FROM offers WHERE id=? AND store_id=?", (oid, g.user["id"])).fetchone()
+        if not o:
+            abort(404)
+        total, n, active = _offer_total(db, oid)
+        price = o["price"] if raw == "" else parse_money(raw, 1, MAX_PRICE * 5)
+        if not 2 <= days <= 7:
+            flash("مدة العرض من يومين لحد أسبوع.", "error")
+        elif n < 2 or active < n:
+            flash("فيه منتج في العرض اتحذف. اعمل عرض جديد بالمنتجات الحالية.", "error")
+        elif price is None or price >= total:
+            flash(f"سعر العرض لازم يكون أقل من مجموع أسعار المنتجات ({fmt_money(total)}).", "error")
+        else:
+            was_live = o["is_active"] and o["ends_at"] > now_str()
+            now = datetime.now(timezone.utc)
+            db.execute("UPDATE offers SET is_active=1, price=?, starts_at=?, ends_at=? WHERE id=?",
+                       (price, now_str(now), now_str(now + timedelta(days=days)), oid))
+            if not was_live:   # لو كان منتهي نبلّغ عملاء المتجر إنه رجع
+                for r in db.execute("SELECT DISTINCT customer_id FROM orders WHERE store_id=? AND status='delivered' LIMIT 200", (g.user["id"],)).fetchall():
+                    notify(db, r["customer_id"], f"🔥 رجع عرض {o['name']}", f"{g.user['name']} · {fmt_money(price)} لمدة {days} أيام", "/offers", "offer")
+            cache.bump("catalog")
+            flash(f"تم تجديد العرض {days} أيام ✓", "ok")
+    return redirect(url_for("store.offers"))
 
 
 @bp.route("/offers/<int:oid>/end", methods=["POST"])

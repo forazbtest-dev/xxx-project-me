@@ -9,7 +9,7 @@
 <div data-region="applications">
 {% for u in rows %}
 <article class="card">
-  <div class="between"><strong>{{ u.name }}</strong><span class="tag-inline">{{ u.store_type | type_ar }}</span></div>
+  <div class="between"><strong>{{ u.name }}</strong><span class="tag-inline">{{ u.store_type | type_ar(u.service_name) }}</span></div>
   <p class="small muted">📞 <bdi>{{ u.phone }}</bdi> · 📍 {{ u.address }} · {{ u.created_at | dt }}</p>
   <p class="small">✅ وافق على الإقرار: {{ u.terms_at | dt if u.terms_at else '—' }}</p>
   <div class="actions">

@@ -158,9 +158,17 @@ def _reply(db, cid, ok=True, msg=None):
     return redirect(url_for("chat.room", cid=cid))
 
 
-def _notify_other(db, chat, title, body):
+def _label():
+    """اسم المرسل لإشعار الجهاز: 🍴 اسم المطعم / 💊 الصيدلية / 🛒 السوبر ماركت / 👤 العميل."""
+    if _is_store():
+        return {"restaurant": "🍴", "pharmacy": "💊", "market": "🛒"}.get(g.user["store_type"], "🏪") + " " + g.user["name"]
+    return "👤 " + g.user["name"]
+
+
+def _notify_other(db, chat, title, body, push_body=None):
     other = chat["customer_id"] if _is_store() else chat["store_id"]
-    notify(db, other, title, body, f"/chat/{chat['id']}", "chat")
+    notify(db, other, title, body, f"/chat/{chat['id']}", "chat", push=(_label(), push_body if push_body is not None else body),
+           tag=f"chat-{chat['id']}")
 
 
 @bp.route("/chat/<int:cid>/send", methods=["POST"])
@@ -187,7 +195,8 @@ def send(cid):
             cur = db.execute("INSERT INTO chat_messages (chat_id, sender_id, kind, body, image) VALUES (?,?,?,?,?)",
                              (cid, g.user["id"], "image" if name else "text", body, name))
             _bump(db, cid, cur.lastrowid, _is_store())
-            _notify_other(db, chat, f"رسالة جديدة من {g.user['name']}", ("📷 صورة " + body) if name else body[:100])
+            _notify_other(db, chat, f"رسالة جديدة من {g.user['name']}", ("📷 صورة " + body) if name else body[:100],
+                          ("📷 " + (body or "صورة")) if name else body)
     except Exception:
         if name:
             delete_image("chat", name)
@@ -219,7 +228,8 @@ def invoice(cid):
             cur = db.execute("INSERT INTO chat_messages (chat_id, sender_id, kind, body, image, amount, status) VALUES (?,?,?,?,?,?,'pending')",
                              (cid, g.user["id"], "invoice", note, name, amount))
             _bump(db, cid, cur.lastrowid, True)
-            _notify_other(db, chat, f"فاتورة جديدة من {g.user['name']}", f"قيمتها {fmt_money(amount)} · راجعها وأكّد الدفع")
+            _notify_other(db, chat, f"فاتورة جديدة من {g.user['name']}", f"قيمتها {fmt_money(amount)} · راجعها وأكّد الدفع",
+                          f"🧾 فاتورة بقيمة {fmt_money(amount)} · راجعها وأكّد الدفع من الدردشة")
     except Exception:
         delete_image("chat", name)
         raise

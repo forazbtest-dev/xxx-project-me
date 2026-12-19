@@ -11,11 +11,11 @@ except Exception:  # pragma: no cover
 
 CATEGORIES = [
     ("meals", "وجبات"), ("fast", "وجبات سريعة"), ("sweets", "حلويات"),
-    ("drinks", "مشروبات"), ("groceries", "بقالة"), ("medicine", "أدوية"),
+    ("drinks", "مشروبات"), ("coffee", "قهوة ومشروبات ساخنة"), ("groceries", "بقالة"), ("medicine", "أدوية"),
     ("care", "عناية شخصية"), ("other", "أخرى"),
 ]
 CATEGORY_MAP = dict(CATEGORIES)
-STORE_TYPES = [("restaurant", "مطعم"), ("pharmacy", "صيدلية"), ("market", "سوبر ماركت")]
+STORE_TYPES = [("restaurant", "مطعم"), ("cafe", "كافيه"), ("pharmacy", "صيدلية"), ("market", "سوبر ماركت"), ("other", "أخرى")]
 STORE_TYPE_MAP = dict(STORE_TYPES)
 PAYMENT_METHODS = [
     ("instapay", "إنستا باي"), ("vodafone", "فودافون كاش"),
@@ -111,3 +111,13 @@ def clean_text(s, maxlen):
 def like_pattern(q: str) -> str:
     q = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{q}%"
+
+
+def store_label(store_type, service_name=None):
+    """اسم نوع المتجر للعرض: لو «أخرى» بنعرض اسم الخدمة اللي كتبها صاحب المتجر (مثلاً: مكتبة)."""
+    if store_type == "other" and service_name:
+        return service_name
+    return STORE_TYPE_MAP.get(store_type, "")
+
+
+SERVICE_NAME_RE = re.compile(r"^[\u0600-\u06FFa-zA-Z0-9 ]{2,30}$")

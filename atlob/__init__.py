@@ -6,6 +6,7 @@ from flask import Flask, g, redirect, render_template, request, send_from_direct
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import images, security, utils
+from . import push
 from .config import CHAT_STORE_TYPES, CUSTOMER_FEE_PCT, STORE_FEE_PCT, make_config
 from .db import close_db, init_db
 
@@ -26,6 +27,7 @@ def create_app(overrides=None):
     app.before_request(security.check_csrf)
     app.after_request(security.add_security_headers)
     app.after_request(_compress)
+    app.after_request(push.flush)   # إشعارات الجهاز بتتبعت بعد ما الرد يخرج (في خيط خلفي)
 
     # الملفات الثابتة بتتخزن سنة؛ ?v=<وقت التعديل> بيخلي أي تعديل يوصل فوراً
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000
@@ -43,12 +45,14 @@ def create_app(overrides=None):
     app.jinja_env.globals["csrf_field"] = security.csrf_field  # متاحة جوه الـ macros كمان
     app.jinja_env.globals["csrf_token"] = security.csrf_token
     app.jinja_env.globals["img_attrs"] = images.attrs
+    app.jinja_env.globals["img_url"] = images.url_for_width
+    app.jinja_env.globals["zoom"] = images.zoom_attrs
     app.jinja_env.globals["img_profile"] = images.profile_for_request  # src/srcset حسب الجهاز (أندرويد أصغر، آيفون أوضح)
     app.jinja_env.filters["money"] = utils.fmt_money
     app.jinja_env.filters["status_ar"] = lambda s: utils.STATUS_AR.get(s, s)
     app.jinja_env.filters["kind_ar"] = lambda s: utils.KIND_AR.get(s, s)
     app.jinja_env.filters["cat_ar"] = lambda s: utils.CATEGORY_MAP.get(s, s)
-    app.jinja_env.filters["type_ar"] = lambda s: utils.STORE_TYPE_MAP.get(s, "")
+    app.jinja_env.filters["type_ar"] = lambda t, svc=None: utils.store_label(t, svc)
     app.jinja_env.filters["pay_ar"] = lambda s: utils.PAYMENT_MAP.get(s, s)
     app.jinja_env.filters["dt"] = lambda s: utils.to_cairo(s).strftime("%Y-%m-%d %H:%M") if s else ""
     app.jinja_env.filters["hm"] = lambda s: utils.to_cairo(s).strftime("%H:%M") if s else ""
@@ -68,6 +72,7 @@ def create_app(overrides=None):
             unread, last_notif, chat_unread = row[0], row[1], row[2]
         return {
             "unread": unread, "last_notif": last_notif, "chat_unread": chat_unread,
+            "TYPE_ICONS": {"restaurant": "🍴", "cafe": "☕", "pharmacy": "💊", "market": "🛒", "other": "🏪"},
             "csrf_field": security.csrf_field,
             "csrf_token": security.csrf_token,
             "me": g.get("user"),
@@ -81,8 +86,8 @@ def create_app(overrides=None):
             "current_path": request.full_path.rstrip("?"),
         }
 
-    from .blueprints import admin, auth, chat, common, shop, store
-    for m in (auth, shop, store, admin, common, chat):
+    from .blueprints import admin, auth, chat, common, push as push_bp, shop, store
+    for m in (auth, shop, store, admin, common, chat, push_bp):
         app.register_blueprint(m.bp)
 
     @app.route("/")
@@ -97,6 +102,12 @@ def create_app(overrides=None):
         resp = send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript")
         resp.headers["Cache-Control"] = "no-cache"
         resp.headers["Service-Worker-Allowed"] = "/"
+        return resp
+
+    @app.route("/manifest.webmanifest")
+    def manifest():
+        resp = send_from_directory(app.static_folder, "manifest.webmanifest", mimetype="application/manifest+json")
+        resp.headers["Cache-Control"] = "public, max-age=86400"
         return resp
 
     @app.route("/healthz")
