@@ -18,3 +18,12 @@ def notify(db, user_id, title, body="", url="", kind="info", push=None, tag=None
 def notify_admins(db, title, body="", url="", kind="admin"):
     for r in db.execute("SELECT id FROM users WHERE role='admin' AND is_active=1").fetchall():
         notify(db, r["id"], title, body, url, kind)
+
+
+def latest_release(db):
+    """آخر إصدار معلن (id, version, notes) — بيتخزّن 30 ثانية عشان ما يتحسبش مع كل طلب."""
+    from . import cache
+    def q():
+        r = db.execute("SELECT id, version, notes FROM releases ORDER BY id DESC LIMIT 1").fetchone()
+        return {"id": r["id"], "version": r["version"], "notes": r["notes"]} if r else {"id": 0, "version": "", "notes": ""}
+    return cache.cached(("release", cache.version("release")), 30, q)

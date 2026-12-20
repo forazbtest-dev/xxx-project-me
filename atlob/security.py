@@ -10,7 +10,7 @@ from flask import abort, flash, g, redirect, request, session, url_for
 from markupsafe import Markup
 
 from .config import ADMIN_IDLE_SECONDS, SESSION_MAX_SECONDS, USER_IDLE_SECONDS
-from .db import get_db
+from .db import get_db, tx
 
 
 # ---------------- CSRF ----------------
@@ -46,23 +46,95 @@ def is_fetch() -> bool:
 
 
 # ---------------- المستخدم الحالي ----------------
+_sweep_at = [0.0]
+
+
+def sweep_suspensions(force=False):
+    """بيفك الإيقاف المؤقت اللي انتهى: يرجّع is_active=1 (فالمتجر يرجع يظهر والحساب يدخل). كل 15 ثانية كحد أقصى."""
+    now = time.time()
+    if not force and now - _sweep_at[0] < 15:
+        return
+    _sweep_at[0] = now
+    from .db import get_db, tx
+    from .utils import now_str
+    db = get_db()
+    if db.execute("SELECT 1 FROM users WHERE suspended_until IS NOT NULL AND banned=0 AND suspended_until <= ? LIMIT 1", (now_str(),)).fetchone():
+        with tx(db):
+            db.execute("UPDATE users SET is_active=1, suspended_until=NULL, ban_reason='' WHERE suspended_until IS NOT NULL AND banned=0 AND suspended_until <= ?", (now_str(),))
+        from . import cache
+        cache.bump("stores", "catalog")
+
+
+def block_info(row):
+    """بيانات شاشة الإيقاف/الحظر: نوعه، السبب، ميعاد الانتهاء بتوقيت القاهرة، والثواني المتبقية."""
+    from datetime import datetime, timezone
+    from .utils import to_cairo
+    banned = bool(row["banned"]) or not row["suspended_until"]
+    secs, until = 0, ""
+    if not banned:
+        until = to_cairo(row["suspended_until"]).strftime("%Y-%m-%d %H:%M")
+        end = datetime.strptime(row["suspended_until"], "%Y-%m-%d %H:%M:%S")
+        secs = max(0, int((end - datetime.now(timezone.utc).replace(tzinfo=None)).total_seconds()))
+    return {"banned": banned, "reason": row["ban_reason"] or "", "until": until, "secs": secs}
+
+
+_BLOCK_OK = ("auth.blocked", "auth.login", "auth.agreement", "auth.logout")
+
+
+def redirect_blocked():
+    """حساب اتوقف/اتحظر وهو داخل: بنوديه لشاشة الإيقاف الواضحة (والـ polling بياخد 401 فالصفحة نفسها بتتحوّل فوراً)."""
+    if g.get("blk") and request.endpoint not in _BLOCK_OK:
+        if request.headers.get("X-Poll") or is_fetch():
+            return ({"blocked": True}, 401)
+        return redirect(url_for("auth.blocked"))
+
+
 def load_user():
     g.user = None
+    g.blk = False
     if request.endpoint in PUBLIC_FILES:
         return  # ملفات عامة: مفيش داعي لاستعلام المستخدم
     uid = session.get("uid")
     if uid:
-        row = get_db().execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (uid,)).fetchone()
+        row = get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        if row and not row["is_active"]:
+            if row["approval"] == "approved":   # موقوف/محظور أثناء الجلسة: نخزّن بياناته لشاشة الإيقاف
+                session.clear()
+                session["blk"] = block_info(row)
+                g.blk = True
+            else:
+                session.clear()
+            return
         now = time.time()
         idle = ADMIN_IDLE_SECONDS if row and row["role"] == "admin" else USER_IDLE_SECONDS
         # لو الباسورد اتغيّر، أو الجلسة خملت/عدّى عمرها الأقصى، تتقفل
         if (row and session.get("pv") == pw_stamp(row["password_hash"])
                 and now - session.get("ts", 0) <= idle and now - session.get("iat", 0) <= SESSION_MAX_SECONDS):
             g.user = row
+            if now - (row["last_seen"] or 0) > 45:   # «متصل الآن» للأدمن: كتابة واحدة كل 45 ثانية لكل مستخدم
+                try:
+                    db_ = get_db()
+                    with tx(db_):
+                        db_.execute("UPDATE users SET last_seen=? WHERE id=?", (int(now), row["id"]))
+                except Exception:   # نبض الحضور مش لازم يكسر الطلب
+                    pass
             if not request.headers.get("X-Poll") and now - session.get("ts", 0) > 60:
                 session["ts"] = int(now)  # التحديث التلقائي (polling) مايمدّدش الجلسة
         else:
             session.clear()
+
+
+_TERMS_OK = ("store.accept_terms", "auth.logout", "auth.agreement", "common.notif_poll")
+
+
+def require_terms():
+    """الإقرار لكل المتاجر: المتجر القديم (اتسجّل قبل الإقرار) لازم يوافق عليه عند أول دخول قبل ما يستخدم لوحته."""
+    u = g.get("user")
+    if not u or u["role"] != "store" or u["terms_at"] or request.endpoint in _TERMS_OK or request.endpoint in PUBLIC_FILES:
+        return
+    if request.headers.get("X-Poll") or is_fetch():
+        return ("", 204)
+    return redirect(url_for("store.accept_terms"))
 
 
 def login_required(*roles):

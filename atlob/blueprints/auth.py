@@ -9,7 +9,7 @@ from .. import totp
 from ..config import APPROVAL_TYPES, OWNER_NATIONAL_ID
 from ..db import get_db, tx
 from ..notify import notify_admins
-from ..utils import PHONE_RE, SERVICE_NAME_RE, STORE_TYPE_MAP, clean_text, norm_phone, now_str, valid_password
+from ..utils import to_cairo, PHONE_RE, SERVICE_NAME_RE, STORE_TYPE_MAP, clean_text, norm_phone, now_str, valid_password
 
 bp = Blueprint("auth", __name__)
 
@@ -39,6 +39,14 @@ def login():
             else:
                 flash("للأسف طلب تسجيل المتجر اترفض من الإدارة. تواصل معانا لو محتاج توضيح.", "error")
             return render_template("common/login.html")
+        if user and ok and not user["is_active"] and user["approval"] == "approved":
+            sec.login_limiter.reset(key)
+            sec.sweep_suspensions(force=True)   # لو الإيقاف خلص قبل ثواني
+            fresh = get_db().execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
+            if fresh["is_active"]:
+                user = fresh
+            else:
+                return render_template("common/blocked.html", b=sec.block_info(fresh))
         if user and ok and user["is_active"]:
             sec.login_limiter.reset(key)
             sec.login_user(user["id"])
@@ -127,6 +135,15 @@ def register():
         for e in errors:
             flash(e, "error")
     return render_template("common/register.html", form=form)
+
+
+@bp.route("/blocked")
+def blocked():
+    """شاشة واضحة للحساب الموقوف/المحظور: النوع، السبب، وعدّاد تنازلي لانتهاء الإيقاف."""
+    b = session.pop("blk", None)
+    if not b:
+        return redirect(url_for("auth.login"))
+    return render_template("common/blocked.html", b=b)
 
 
 @bp.route("/agreement")

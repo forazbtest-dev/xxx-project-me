@@ -36,7 +36,7 @@ def subscribe():
     with tx(db):
         # نفس الجهاز لو دخل بحساب تاني الاشتراك بيتنقل للحساب الحالي
         db.execute("""INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua) VALUES (?,?,?,?,?)
-                      ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, ua=excluded.ua""",
+                      ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, ua=excluded.ua, logged_out=0""",
                    (g.user["id"], ep, p256, auth, (request.headers.get("User-Agent") or "")[:160]))
         db.execute("""DELETE FROM push_subs WHERE user_id=? AND id NOT IN
                       (SELECT id FROM push_subs WHERE user_id=? ORDER BY id DESC LIMIT ?)""",
@@ -50,7 +50,8 @@ def unsubscribe():
     j = request.get_json(silent=True) or {}
     db = get_db()
     with tx(db):
-        db.execute("DELETE FROM push_subs WHERE user_id=? AND endpoint=?", (g.user["id"], str(j.get("endpoint") or "")))
+        # تسجيل خروج: الجهاز مابيستقبلش إشعارات الحساب (رسايل/طلبات)، لكنه بيفضل مسجّل عشان لينك استعادة كلمة السر يوصله
+        db.execute("UPDATE push_subs SET logged_out=1 WHERE user_id=? AND endpoint=?", (g.user["id"], str(j.get("endpoint") or "")))
     return jsonify(ok=True)
 
 

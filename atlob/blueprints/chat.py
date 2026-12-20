@@ -78,7 +78,7 @@ def chats():
 def start(store_id):
     db = get_db()
     st = db.execute("SELECT id, name, store_type FROM users WHERE id=? AND role='store' AND is_active=1", (store_id,)).fetchone()
-    if not st or st["store_type"] not in CHAT_STORE_TYPES:
+    if not st:   # الدردشة والفواتير متاحة مع كل أنواع المتاجر
         abort(404)
     with tx(db):
         db.execute("INSERT OR IGNORE INTO chats (customer_id, store_id) VALUES (?,?)", (g.user["id"], store_id))

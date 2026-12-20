@@ -69,7 +69,7 @@
           <p class="small">{{ stars(s.avg_rating) }} <span class="muted">({{ s.rating_count }})</span></p>
         </div>
       </a>
-      {% if s.store_type in CHAT_TYPES %}<a class="btn btn-sm menu-btn" href="{{ url_for('shop.store_page', store_id=s.id) }}">💬 دردشة</a>{% else %}<a class="btn btn-ghost btn-sm menu-btn" href="{{ url_for('shop.store_menu', store_id=s.id) }}">📋 المنيو</a>{% endif %}
+      {% if s.store_type in CHAT_TYPES %}<a class="btn btn-sm menu-btn" href="{{ url_for('shop.store_page', store_id=s.id) }}">💬 دردشة</a>{% else %}<a class="btn btn-ghost btn-sm menu-btn" href="{{ url_for('shop.store_menu', store_id=s.id) }}">📋 المنيو</a><a class="btn btn-ghost btn-sm" href="{{ url_for('shop.store_page', store_id=s.id) }}" aria-label="صفحة المتجر والدردشة">💬</a>{% endif %}
     </div>
     {% else %}<p class="muted">مفيش متاجر مطابقة.</p>{% endfor %}
   </div>

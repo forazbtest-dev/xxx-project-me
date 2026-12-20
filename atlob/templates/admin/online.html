@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}المتصلين الآن{% endblock %}
+{% block content %}
+<h1>🟢 المتصلين الآن</h1>
+<div data-region="online">
+  <div class="stats">
+    <div class="card stat live-card"><span class="muted">إجمالي المتصلين</span><strong>{{ stats.total }}</strong><small>آخر {{ window }} ثانية</small></div>
+    <div class="card stat"><span class="muted">عملاء</span><strong>{{ stats.customers }}</strong></div>
+    <div class="card stat"><span class="muted">متاجر</span><strong>{{ stats.stores }}</strong></div>
+    <div class="card stat"><span class="muted">أدمن</span><strong>{{ stats.admins }}</strong></div>
+  </div>
+  <p class="muted small">بيتحسب فيهم المسجّلين دخول وفاتحين الموقع (حتى لو في تبويب في الخلفية). الزوّار من غير تسجيل دخول مش بيتحسبوا. بيتحدّث تلقائياً.</p>
+  <div class="card table-wrap"><table>
+    <thead><tr><th>الاسم</th><th>النوع</th><th>الموبايل</th><th>آخر نشاط</th></tr></thead>
+    <tbody>{% for u in rows %}
+      <tr>
+        <td><span class="dot-live" aria-hidden="true"></span> {{ u.name }}</td>
+        <td>{{ 'أدمن' if u.role == 'admin' else ('عميل' if u.role == 'customer' else (u.store_type | type_ar(u.service_name)) ~ ' (متجر)') }}</td>
+        <td><bdi>{{ u.phone }}</bdi></td>
+        <td>{% set d = now_ts - u.last_seen %}{{ 'دلوقتي' if d < 10 else ('قبل ' ~ d ~ ' ثانية') }}</td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="muted">مفيش حد متصل دلوقتي.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

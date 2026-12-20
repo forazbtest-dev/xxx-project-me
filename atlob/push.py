@@ -83,7 +83,8 @@ def flush(resp):
             global _pool
             if _pool is None:
                 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="push")
-            _pool.submit(_send_all, app, items)
+            for i in range(0, len(items), 25):   # البث لناس كتير بيتقسّم لدفعات بتتبعت بالتوازي
+                _pool.submit(_send_all, app, items[i:i + 25])
     return resp
 
 
@@ -102,8 +103,11 @@ def _send_all(app, items):
         for user_id, notif_id, payload in items:
             if notif_id is not None and not con.execute("SELECT 1 FROM notifications WHERE id=? AND user_id=?", (notif_id, user_id)).fetchone():
                 continue  # المعاملة اتلغت: مفيش إشعار
+            if not con.execute("SELECT 1 FROM users WHERE id=? AND is_active=1", (user_id,)).fetchone():
+                continue  # حساب موقوف/محظور: مفيش إشعارات جهاز
             data = json.dumps(payload, ensure_ascii=False)
-            for s in con.execute("SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id=?", (user_id,)).fetchall():
+            only_active = 0 if payload.get("kind") == "reset" else 1   # لينك الاستعادة بيوصل حتى للجهاز اللي عمل خروج
+            for s in con.execute("SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id=? AND (logged_out=0 OR ?=0)", (user_id, only_active)).fetchall():
                 _one(app, con, priv, subject, s, data)
     except Exception:
         log.exception("push: send failed")

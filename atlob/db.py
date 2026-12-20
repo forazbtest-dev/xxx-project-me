@@ -75,7 +75,9 @@ def init_db(app):
         if col not in cols:  # ترقية قواعد البيانات القديمة
             con.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
     # المتجر الجديد بيقدّم طلب للأدمن (pending) ولا يدخل إلا بعد الموافقة؛ الحسابات القديمة تفضل approved
-    for col, ddl in (("approval", "TEXT NOT NULL DEFAULT 'approved'"), ("terms_at", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"), ("service_name", "TEXT NOT NULL DEFAULT ''")):
+    for col, ddl in (("approval", "TEXT NOT NULL DEFAULT 'approved'"), ("terms_at", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"), ("service_name", "TEXT NOT NULL DEFAULT ''"),
+                     ("suspended_until", "TEXT"), ("ban_reason", "TEXT NOT NULL DEFAULT ''"), ("banned", "INTEGER NOT NULL DEFAULT 0"),
+                     ("last_seen", "INTEGER NOT NULL DEFAULT 0")):
         if col not in cols:
             con.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
     # التوصيل: المطعم بيحدد هل بيوصّل وقيمة التوصيل، والعميل بيختار استلام أو توصيل لكل طلب
@@ -86,6 +88,9 @@ def init_db(app):
     for col, ddl in (("fulfillment", "TEXT NOT NULL DEFAULT 'delivery'"), ("delivery_fee", "INTEGER NOT NULL DEFAULT 0")):
         if col not in ocols:
             con.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
+    pcols = {r[1] for r in con.execute("PRAGMA table_info(push_subs)")}
+    if pcols and "logged_out" not in pcols:   # جهاز عمل تسجيل خروج: مابيستقبلش إشعارات عادية (لكن لينك استعادة كلمة السر بيوصله)
+        con.execute("ALTER TABLE push_subs ADD COLUMN logged_out INTEGER NOT NULL DEFAULT 0")
     wcols = {r[1] for r in con.execute("PRAGMA table_info(withdrawals)")}
     if "balance_before" not in wcols:   # رصيد المتجر لحظة طلب السحب (قبل حجز المبلغ)
         con.execute("ALTER TABLE withdrawals ADD COLUMN balance_before INTEGER")
@@ -96,6 +101,8 @@ def init_db(app):
     if "order_id" not in ccols:  # الشكوى مربوطة بطلب
         con.execute("ALTER TABLE complaints ADD COLUMN order_id INTEGER REFERENCES orders(id)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_users_approval ON users(role, approval)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_users_seen ON users(last_seen) WHERE last_seen > 0")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_users_susp ON users(suspended_until) WHERE suspended_until IS NOT NULL")
     con.execute("CREATE INDEX IF NOT EXISTS idx_topups_from ON topups(from_number)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_wd_account ON withdrawals(account)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_users_featured ON users(featured, role, is_active)")

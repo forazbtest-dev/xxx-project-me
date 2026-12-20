@@ -1,5 +1,6 @@
 """لوحة الأدمن: إحصائيات، شكاوى، طلبات الشحن (مع الصور)، طلبات السحب، المستخدمين، إعدادات الدفع."""
 import hashlib
+import time
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -7,11 +8,12 @@ from flask import Blueprint, current_app, abort, flash, g, redirect, render_temp
 
 from .. import cache
 from .. import security as sec
+from .. import push as push_mod
 from .. import wallet
-from ..config import MAX_TOPUP
+from ..config import MAX_TOPUP, ONLINE_SECONDS, SUSPEND_HOURS
 from ..db import get_db, tx
 from ..notify import notify
-from ..utils import PAYMENT_MAP, cairo_day_bounds, clean_text, fmt_money, norm_digits, now_str, parse_money, to_cairo
+from ..utils import PAYMENT_MAP, norm_phone, cairo_day_bounds, clean_text, fmt_money, norm_digits, now_str, parse_money, to_cairo
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 admin_only = sec.login_required("admin")
@@ -55,6 +57,7 @@ def dashboard():
         "stores": _scalar(db, "SELECT COUNT(*) FROM users WHERE role='store' AND approval='approved'"),
         "held": _scalar(db, "SELECT SUM(balance) FROM users WHERE role!='admin'"),
     }
+    stats["online"] = _online_stats(db)
     top = db.execute(f"""SELECT u.name, COUNT(*) n, SUM(o.subtotal) sales FROM orders o JOIN users u ON u.id=o.store_id
                          WHERE o.{sold} GROUP BY o.store_id ORDER BY sales DESC LIMIT 5""").fetchall()
     return render_template("admin/dashboard.html", st=stats, days=days, top=top)
@@ -181,8 +184,145 @@ def users():
     db = get_db()
     role = request.args.get("role", "store")
     role = role if role in ("customer", "store") else "store"
-    rows = db.execute("SELECT * FROM users WHERE role=? AND approval='approved' ORDER BY id DESC LIMIT 200", (role,)).fetchall()
-    return render_template("admin/users.html", rows=rows, role=role)
+    status = request.args.get("status", "all")
+    status = status if status in ("active", "suspended", "banned") else "all"
+    cond = {"all": "1", "active": "is_active = 1",
+            "suspended": "is_active = 0 AND suspended_until IS NOT NULL AND banned = 0",
+            "banned": "is_active = 0 AND (banned = 1 OR suspended_until IS NULL)"}[status]
+    rows = db.execute(f"""SELECT *, CASE WHEN suspended_until IS NOT NULL AND banned = 0
+                                         THEN CAST((julianday(suspended_until) - julianday('now')) * 86400 AS INTEGER) END AS rem_secs
+                          FROM users WHERE role=? AND approval='approved' AND {cond} ORDER BY id DESC LIMIT 200""", (role,)).fetchall()
+    c = db.execute("""SELECT COUNT(*), COALESCE(SUM(is_active = 1), 0),
+                             COALESCE(SUM(is_active = 0 AND suspended_until IS NOT NULL AND banned = 0), 0),
+                             COALESCE(SUM(is_active = 0 AND (banned = 1 OR suspended_until IS NULL)), 0)
+                      FROM users WHERE role=? AND approval='approved'""", (role,)).fetchone()
+    counts = {"all": c[0], "active": c[1], "suspended": c[2], "banned": c[3]}
+    return render_template("admin/users.html", rows=rows, role=role, status=status, counts=counts)
+
+
+
+def _online_stats(db):
+    """عدد المتصلين دلوقتي (آخر نشاط خلال ONLINE_SECONDS) مقسّم بالنوع."""
+    since = int(time.time()) - ONLINE_SECONDS
+    out = {"total": 0, "customers": 0, "stores": 0, "admins": 0}
+    for r in db.execute("SELECT role, COUNT(*) n FROM users WHERE last_seen >= ? GROUP BY role", (since,)):
+        out["total"] += r["n"]
+        out[{"customer": "customers", "store": "stores", "admin": "admins"}.get(r["role"], "customers")] += r["n"]
+    return out
+
+
+@bp.route("/online")
+@admin_only
+def online():
+    """مين فاتح الموقع دلوقتي (المسجّلين دخول): الاسم والنوع وآخر نشاط."""
+    db = get_db()
+    now = int(time.time())
+    rows = db.execute("""SELECT id, name, phone, role, store_type, service_name, last_seen FROM users
+                         WHERE last_seen >= ? ORDER BY last_seen DESC LIMIT 300""", (now - ONLINE_SECONDS,)).fetchall()
+    return render_template("admin/online.html", rows=rows, now_ts=now, stats=_online_stats(db), window=ONLINE_SECONDS)
+
+
+# ---------------- رسالة من الأدمن لكل المستخدمين ----------------
+_LIVE = "is_active = 1 AND approval = 'approved'"
+AUDIENCES = {   # مفتاح: (الاسم, شرط SQL على جدول users)
+    "all": ("كل المستخدمين (عملاء + متاجر)", "role IN ('customer','store')"),
+    "customers": ("العملاء فقط", "role = 'customer'"),
+    "stores": ("كل المتاجر", "role = 'store'"),
+    "restaurant": ("المطاعم فقط", "role = 'store' AND store_type = 'restaurant'"),
+    "cafe": ("الكافيهات فقط", "role = 'store' AND store_type = 'cafe'"),
+    "pharmacy": ("الصيدليات فقط", "role = 'store' AND store_type = 'pharmacy'"),
+    "market": ("السوبر ماركت فقط", "role = 'store' AND store_type = 'market'"),
+    "other": ("الأنشطة الأخرى فقط", "role = 'store' AND store_type = 'other'"),
+    "admins": ("الأدمن (باقي المسؤولين)", "role = 'admin'"),
+    "one": ("حساب محدد (برقم الموبايل)", "0"),   # الشرط الفعلي بيتحدد من الرقم
+}
+BROADCAST_LINKS = {"": "من غير رابط", "/": "فتح الموقع (الرئيسية)", "/notifications": "فتح صفحة الإشعارات"}
+
+
+@bp.route("/broadcast", methods=["GET", "POST"])
+@admin_only
+def broadcast():
+    """بيبعت رسالة لكل المستخدمين (أو فئة محددة): إشعار جوه الموقع + إشعار جهاز (Push) لمن فعّله."""
+    db = get_db()
+    counts = {k: _scalar(db, f"SELECT COUNT(*) FROM users WHERE {_LIVE} AND {cond}") for k, (_, cond) in AUDIENCES.items() if k != "one"}
+    counts["one"] = 1
+    if request.method == "POST":
+        title = clean_text(request.form.get("title"), 80)
+        body = clean_text(request.form.get("body"), 300)
+        aud = request.form.get("audience", "")
+        link = request.form.get("link", "")
+        if aud not in AUDIENCES or link not in BROADCAST_LINKS:
+            flash("اختار الفئة والرابط من القايمة.", "error")
+        elif len(title) < 3 or len(body) < 5:
+            flash("اكتب عنوان (3 حروف على الأقل) ونص الرسالة (5 حروف على الأقل).", "error")
+        elif aud == "one" and not (target := db.execute(f"SELECT id, name, role FROM users WHERE phone=? AND {_LIVE}", (norm_phone(request.form.get("phone")),)).fetchone()):
+            flash("مفيش حساب نشط بالرقم ده.", "error")
+        elif counts[aud] == 0:
+            flash("مفيش مستخدمين في الفئة دي.", "error")
+        elif sec.action_limiter.blocked(("broadcast", g.user["id"])):
+            flash("استنى شوية قبل ما تبعت رسالة تانية.", "error")
+        else:
+            sec.action_limiter.hit(("broadcast", g.user["id"]))
+            cond = f"id = {int(target['id'])}" if aud == "one" else AUDIENCES[aud][1]
+            n = 1 if aud == "one" else counts[aud]
+            label = f"one:{norm_phone(request.form.get('phone'))}" if aud == "one" else aud
+            with tx(db):
+                db.execute(f"""INSERT INTO notifications (user_id, kind, title, body, url)
+                               SELECT id, 'broadcast', ?, ?, ? FROM users WHERE {_LIVE} AND {cond}""", (title, body, link))
+                db.execute(f"""DELETE FROM notifications WHERE id IN (
+                                 SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY id DESC) rn
+                                                 FROM notifications WHERE user_id IN (SELECT id FROM users WHERE {_LIVE} AND {cond}))
+                                 WHERE rn > 100)""")
+                cur = db.execute("INSERT INTO broadcasts (admin_id, title, body, audience, url, recipients) VALUES (?,?,?,?,?,?)",
+                                 (g.user["id"], title, body, label, link, n))
+                bid = cur.lastrowid
+                payload = push_mod.build_payload("📢 " + title, body, link or "/", "broadcast", f"broadcast-{bid}")
+                for r in db.execute(f"SELECT DISTINCT user_id FROM push_subs WHERE user_id IN (SELECT id FROM users WHERE {_LIVE} AND {cond})").fetchall():
+                    push_mod.queue(r["user_id"], None, payload)   # إشعار الجهاز بيتبعت بعد الحفظ في خيوط خلفية
+                sec.audit("broadcast", f"id={bid} aud={label} n={n}")
+            flash(f"تم إرسال الرسالة لـ {target['name']} ✓" if aud == "one" else f"تم إرسال الرسالة لـ {n} مستخدم ✓", "ok")
+            return redirect(url_for("admin.broadcast"))
+    history = db.execute("""SELECT b.*, u.name AS admin_name FROM broadcasts b JOIN users u ON u.id=b.admin_id
+                            ORDER BY b.id DESC LIMIT 20""").fetchall()
+    return render_template("admin/broadcast.html", audiences=AUDIENCES, links=BROADCAST_LINKS, counts=counts, history=history,
+                           form=request.form if request.method == "POST" else {})
+
+
+# ---------------- إصدار تحديث جديد للموقع ----------------
+@bp.route("/release", methods=["GET", "POST"])
+@admin_only
+def release():
+    """بيعلن عن إصدار جديد: كل المستخدمين بيوصلهم إشعار (جوه الموقع + جهاز) بلينك الموقع، ولو فاتحين الموقع بتظهر لهم لوحة «حدّث الآن»."""
+    db = get_db()
+    if request.method == "POST":
+        version = clean_text(request.form.get("version"), 20)
+        notes = clean_text(request.form.get("notes"), 300)
+        send = request.form.get("notify") == "1"
+        if len(version) < 1:
+            flash("اكتب رقم أو اسم الإصدار (مثال: 2.1).", "error")
+        elif sec.action_limiter.blocked(("release", g.user["id"])):
+            flash("استنى شوية قبل إصدار تاني.", "error")
+        else:
+            sec.action_limiter.hit(("release", g.user["id"]))
+            n = 0
+            with tx(db):
+                cur = db.execute("INSERT INTO releases (version, notes, admin_id) VALUES (?,?,?)", (version, notes, g.user["id"]))
+                rid = cur.lastrowid
+                if send:
+                    title, body = f"🆕 تحديث جديد لاطلب القنطرة ({version})", notes or "اضغط للدخول والاستفادة من التحسينات الجديدة."
+                    db.execute(f"""INSERT INTO notifications (user_id, kind, title, body, url)
+                                   SELECT id, 'release', ?, ?, '/' FROM users WHERE {_LIVE}""", (title, body))
+                    n = _scalar(db, f"SELECT COUNT(*) FROM users WHERE {_LIVE}")
+                    payload = push_mod.build_payload(title, body, "/", "release", f"release-{rid}")
+                    for r in db.execute(f"SELECT DISTINCT user_id FROM push_subs WHERE user_id IN (SELECT id FROM users WHERE {_LIVE})").fetchall():
+                        push_mod.queue(r["user_id"], None, payload)
+                db.execute("UPDATE releases SET recipients=? WHERE id=?", (n, rid))
+                sec.audit("release", f"v={version} n={n}")
+            cache.bump("release")
+            flash(f"تم إعلان الإصدار {version}" + (f" وإرسال إشعار لـ {n} مستخدم ✓" if send else " (من غير إشعار)"), "ok")
+            return redirect(url_for("admin.release"))
+    history = db.execute("SELECT r.*, u.name AS admin_name FROM releases r JOIN users u ON u.id=r.admin_id ORDER BY r.id DESC LIMIT 15").fetchall()
+    return render_template("admin/release.html", history=history)
 
 
 # ---------------- التحويلات (شحن + سحب) في صفحة واحدة ----------------
@@ -269,12 +409,66 @@ def feature_user(uid):
     return redirect(request.referrer and sec.safe_next(request.form.get("next"), url_for("admin.users", role="store")) or url_for("admin.users", role="store"))
 
 
+def _back(default):
+    return redirect(request.referrer and sec.safe_next(request.form.get("next"), default) or default)
+
+
+@bp.route("/users/<int:uid>/suspend", methods=["POST"])
+@admin_only
+def suspend_user(uid):
+    """إيقاف مؤقت (4 / 8 / 12 ساعة، يوم، يومين كحد أقصى) أو حظر نهائي. الحساب الموقوف مابيدخلش ولا بيظهر (لو متجر)."""
+    duration = request.form.get("duration", "")
+    reason = clean_text(request.form.get("reason"), 120)
+    hours = None
+    if duration != "ban":
+        try:
+            hours = int(duration)
+        except ValueError:
+            hours = 0
+        if hours not in SUSPEND_HOURS:
+            flash("اختار مدة الإيقاف من القايمة (من 4 ساعات لحد يومين) أو حظر نهائي.", "error")
+            return _back(url_for("admin.users"))
+    db = get_db()
+    with tx(db):
+        if hours:
+            until = now_str(datetime.now(timezone.utc) + timedelta(hours=hours))
+            cur = db.execute("""UPDATE users SET is_active=0, banned=0, suspended_until=?, ban_reason=?
+                                WHERE id=? AND role!='admin' AND approval='approved' AND id!=?""", (until, reason, uid, g.user["id"]))
+        else:
+            cur = db.execute("""UPDATE users SET is_active=0, banned=1, suspended_until=NULL, ban_reason=?
+                                WHERE id=? AND role!='admin' AND approval='approved' AND id!=?""", (reason, uid, g.user["id"]))
+        if cur.rowcount != 1:
+            abort(404)
+        sec.audit("user_ban" if not hours else "user_suspend", f"user={uid} h={hours or 'perm'} {reason}")
+    cache.bump("catalog", "stores")
+    flash("تم حظر الحساب نهائياً." if not hours else f"تم إيقاف الحساب {hours} ساعة.", "ok")
+    return _back(url_for("admin.users"))
+
+
+@bp.route("/users/<int:uid>/restore", methods=["POST"])
+@admin_only
+def restore_user(uid):
+    """رفع الإيقاف أو الحظر وإرجاع الحساب للعمل."""
+    db = get_db()
+    with tx(db):
+        cur = db.execute("""UPDATE users SET is_active=1, banned=0, suspended_until=NULL, ban_reason=''
+                            WHERE id=? AND role!='admin' AND approval='approved'""", (uid,))
+        if cur.rowcount != 1:
+            abort(404)
+        sec.audit("user_restore", f"user={uid}")
+    cache.bump("catalog", "stores")
+    flash("تم تفعيل الحساب ✓", "ok")
+    return _back(url_for("admin.users"))
+
+
 @bp.route("/users/<int:uid>/toggle", methods=["POST"])
 @admin_only
 def toggle_user(uid):
     db = get_db()
     with tx(db):
-        cur = db.execute("UPDATE users SET is_active = 1 - is_active WHERE id=? AND role!='admin' AND approval='approved'", (uid,))
+        cur = db.execute("""UPDATE users SET banned = CASE WHEN is_active = 1 THEN 1 ELSE 0 END, suspended_until = NULL,
+                                       ban_reason = CASE WHEN is_active = 1 THEN ban_reason ELSE '' END, is_active = 1 - is_active
+                            WHERE id=? AND role!='admin' AND approval='approved'""", (uid,))
     if cur.rowcount != 1:
         abort(404)
     cache.bump("catalog", "stores")
@@ -326,6 +520,15 @@ def resets():
                 # لو ATLOB_BASE_URL متحدد بنستخدمه بدل Host من الطلب (منع host-header injection)
                 link = (current_app.config["BASE_URL"] + path) if current_app.config["BASE_URL"] else url_for("auth.reset", token=token, _external=True)
                 sec.audit("password_reset_issue", f"request={rid} user={r['user_id']}")
+                # إرسال تلقائي: إشعار جهاز لصاحب الحساب (أجهزته المسجّلة بس). اللينك جوه الإشعار المشفّر ومابيتخزنش في قاعدة البيانات.
+                devices = db.execute("SELECT COUNT(*) FROM push_subs WHERE user_id=?", (r["user_id"],)).fetchone()[0]
+                if devices and push_mod.enabled(current_app):
+                    push_mod.queue(r["user_id"], None, push_mod.build_payload(
+                        "🔑 لينك استعادة كلمة السر", "الإدارة وافقت على طلبك. اضغط لتعيين كلمة سر جديدة (الرابط صالح ساعة ويشتغل مرة واحدة).",
+                        path, "reset", "password-reset"))
+                    flash(f"✅ اتبعت اللينك تلقائياً كإشعار على {devices} جهاز لصاحب الحساب.", "ok")
+                else:
+                    flash("⚠️ صاحب الحساب مفعّلش إشعارات الجهاز، فابعتله اللينك يدوياً (واتساب/رسالة).", "error")
             elif action == "reject":
                 db.execute("UPDATE reset_requests SET status='rejected', decided_at=? WHERE id=?", (now_str(), rid))
                 flash("تم رفض الطلب.", "ok")

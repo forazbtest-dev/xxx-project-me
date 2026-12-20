@@ -6,9 +6,9 @@
 <div class="tiles">
   <a class="tile card" href="{{ url_for('store.orders', status='pending') }}"><span class="ti">📦</span><strong>الأوردرات</strong><span class="muted">{{ stats.pending }} جديد · {{ stats.active }} جاري</span></a>
   <a class="tile card" href="{{ url_for('store.wallet_page') }}"><span class="ti">👛</span><strong>المحفظة</strong><span class="muted">{{ me.balance | money }}</span></a>
-  {% if me.store_type in CHAT_TYPES %}
-  <a class="tile card" href="{{ url_for('chat.chats') }}"><span class="ti">💬</span><strong>الدردشات</strong><span class="muted">{{ stats.unread_chats }} رسالة جديدة · ابعت صور وفواتير</span></a>
-  {% else %}
+  <a class="tile card" href="{{ url_for('chat.chats') }}"><span class="ti">💬</span><strong>الدردشات والفواتير</strong><span class="muted">{{ stats.unread_chats }} رسالة جديدة · ابعت صور وفواتير</span></a>
+  <a class="tile card" href="{{ url_for('store.menu_images') }}"><span class="ti">📋</span><strong>منيو بالصور</strong><span class="muted">ارفع صفحات المنيو وتتعرض في صفحتك</span></a>
+  {% if me.store_type not in CHAT_TYPES %}
   <a class="tile card" href="{{ url_for('store.products') }}"><span class="ti">🍽️</span><strong>المنتجات</strong><span class="muted">{{ stats.products }} منتج</span></a>
   <a class="tile card" href="{{ url_for('store.offers') }}"><span class="ti">🔥</span><strong>العروض</strong><span class="muted">أضف عرض من يومين لأسبوع</span></a>
   {% endif %}

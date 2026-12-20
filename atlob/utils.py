@@ -121,3 +121,21 @@ def store_label(store_type, service_name=None):
 
 
 SERVICE_NAME_RE = re.compile(r"^[\u0600-\u06FFa-zA-Z0-9 ]{2,30}$")
+
+
+def remain_text(secs):
+    """مدة متبقية بالعربي: «3 ساعة و20 دقيقة»."""
+    secs = int(secs or 0)
+    if secs <= 0:
+        return "انتهت"
+    d, r = divmod(secs, 86400)
+    h, r = divmod(r, 3600)
+    m = r // 60
+    parts = []
+    if d:
+        parts.append("يوم" if d == 1 else f"{d} أيام")
+    if h:
+        parts.append(f"{h} ساعة")
+    if m and not d:
+        parts.append(f"{m} دقيقة")
+    return " و".join(parts) or "أقل من دقيقة"

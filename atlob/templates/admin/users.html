@@ -3,17 +3,50 @@
 {% block content %}
 <h1>المستخدمين</h1>
 <div class="chips">
-  <a class="chip {{ 'on' if role == 'store' }}" href="{{ url_for('admin.users', role='store') }}">المتاجر</a>
-  <a class="chip {{ 'on' if role == 'customer' }}" href="{{ url_for('admin.users', role='customer') }}">العملاء</a>
+  <a class="chip {{ 'on' if role == 'store' }}" href="{{ url_for('admin.users', role='store') }}">🏪 المتاجر</a>
+  <a class="chip {{ 'on' if role == 'customer' }}" href="{{ url_for('admin.users', role='customer') }}">👤 العملاء</a>
+</div>
+<div class="status-tabs" role="tablist" aria-label="حالة الحساب">
+  {% for k, label in [('all','الكل'),('active','✅ مفعّل'),('suspended','⏸ موقوف مؤقتاً'),('banned','🚫 محظور')] %}
+  <a role="tab" aria-selected="{{ 'true' if status == k else 'false' }}" class="st-tab st-{{ k }} {{ 'on' if status == k }}" href="{{ url_for('admin.users', role=role, status=k) }}">{{ label }} <b>{{ counts[k] }}</b></a>
+  {% endfor %}
 </div>
 <div class="card table-wrap"><table>
-  <thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th>{% if role == 'store' %}<th>النوع</th>{% endif %}<th>الرصيد</th><th>التسجيل</th><th>الحالة</th><th></th></tr></thead>
+  <thead><tr><th>#</th><th>الاسم</th><th>الموبايل</th>{% if role == 'store' %}<th>النوع</th>{% endif %}<th>الرصيد</th><th>التسجيل</th><th>الحالة</th><th>إجراءات</th></tr></thead>
   <tbody>{% for u in rows %}
-    <tr><td>{{ u.id }}</td><td>{{ u.name }}</td><td><bdi>{{ u.phone }}</bdi></td>{% if role == 'store' %}<td>{{ u.store_type | type_ar(u.service_name) }}</td>{% endif %}
+    <tr>
+      <td>{{ u.id }}</td><td>{{ u.name }}</td><td><bdi>{{ u.phone }}</bdi></td>
+      {% if role == 'store' %}<td>{{ u.store_type | type_ar(u.service_name) }}</td>{% endif %}
       <td>{{ u.balance | money }}</td><td>{{ u.created_at | d }}</td>
-      <td><span class="badge {{ 'b-accepted' if u.is_active else 'b-rejected' }}">{{ 'مفعّل' if u.is_active else 'موقوف' }}</span>{% if u.featured %} <span class="star-badge" title="مرشّح">⭐</span>{% endif %}</td>
-      <td class="actions">{% if role == 'store' and u.is_active %}<form method="post" action="{{ url_for('admin.feature_user', uid=u.id) }}" data-nolive>{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}"><button class="btn btn-sm {{ '' if u.featured else 'btn-ghost' }}" type="submit">{{ '⭐ إلغاء الترشيح' if u.featured else '☆ رشّح للناس' }}</button></form>{% endif %}<form method="post" action="{{ url_for('admin.toggle_user', uid=u.id) }}" data-confirm="تغيير حالة الحساب؟">{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}">
-        <button class="btn btn-ghost btn-sm" type="submit">{{ 'إيقاف' if u.is_active else 'تفعيل' }}</button></form></td></tr>
-  {% else %}<tr><td colspan="8" class="muted">لا يوجد.</td></tr>{% endfor %}</tbody>
+      <td>
+        {% if u.is_active %}<span class="state ok">✅ مفعّل</span>
+        {% elif u.banned or not u.suspended_until %}<span class="state ban">🚫 محظور نهائياً</span>
+        {% else %}<span class="state susp">⏸ موقوف · باقي {{ u.rem_secs | remain }}</span><div class="small muted">ينتهي {{ u.suspended_until | dt }}</div>{% endif %}
+        {% if u.featured %} <span class="star-badge" title="مرشّح">⭐</span>{% endif %}
+        {% if not u.is_active and u.ban_reason %}<div class="state-reason">السبب: {{ u.ban_reason }}</div>{% endif %}
+      </td>
+      <td class="actions">
+        {% if role == 'store' and u.is_active %}<form method="post" action="{{ url_for('admin.feature_user', uid=u.id) }}" data-nolive>{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}"><button class="btn btn-sm {{ '' if u.featured else 'btn-ghost' }}" type="submit">{{ '⭐ إلغاء الترشيح' if u.featured else '☆ رشّح للناس' }}</button></form>{% endif %}
+        {% if u.is_active %}
+        <details class="susp">
+          <summary class="btn btn-ghost btn-sm">⏸ إيقاف / حظر</summary>
+          <form method="post" action="{{ url_for('admin.suspend_user', uid=u.id) }}" class="susp-panel" data-nolive data-confirm="تأكيد تنفيذ الإجراء على «{{ u.name }}»؟ الحساب هيتقفل فوراً.">
+            {{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}">
+            <div class="susp-head"><strong>إيقاف «{{ u.name }}»</strong><span class="small muted">الحساب هيتقفل فوراً ومايقدرش يدخل</span></div>
+            <fieldset class="dur">
+              <legend>المدة</legend>
+              {% for h in SUSPEND_HOURS %}<label class="dur-opt"><input type="radio" name="duration" value="{{ h }}" {{ 'checked' if loop.first }} required><span>{{ ('⏱ ' ~ h ~ ' ساعات') if h < 24 else ('📅 يوم' if h == 24 else '📅 يومين') }}</span></label>{% endfor %}
+              <label class="dur-opt ban"><input type="radio" name="duration" value="ban" required><span>🚫 حظر نهائي</span></label>
+            </fieldset>
+            <label>السبب <small class="muted">(بيظهر لصاحب الحساب)</small><input name="reason" maxlength="120" placeholder="مثال: مخالفة شروط الاستخدام"></label>
+            <div class="susp-actions"><button class="btn btn-danger btn-sm" type="submit">تنفيذ</button></div>
+          </form>
+        </details>
+        {% else %}
+        <form method="post" action="{{ url_for('admin.restore_user', uid=u.id) }}" data-nolive data-confirm="رفع {{ 'الحظر' if (u.banned or not u.suspended_until) else 'الإيقاف' }} وتفعيل الحساب؟">{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}"><button class="btn btn-sm" type="submit">↩ {{ 'رفع الحظر' if (u.banned or not u.suspended_until) else 'رفع الإيقاف' }}</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="9" class="muted">مفيش حسابات في الفلتر ده.</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endblock %}

@@ -14,7 +14,8 @@ from flask import request, url_for
 from markupsafe import Markup
 from PIL import Image
 
-WIDTHS = (120, 160, 240, 360, 480)
+WIDTHS = (120, 160, 240, 360, 480, 720, 1080)
+MENU_WIDTHS = (240, 360)          # مصغّرات صفحات المنيو؛ التكبير بيطلب 1080
 PROFILES = {
     "a": {"widths": (160, 240), "q": 48},         # أندرويد / توفير بيانات: صغيرة جداً (~5-8 كيلو للصورة)
     "i": {"widths": (240, 360, 480), "q": 64},    # آيفون/ديسكتوب: أوضح لكن لسه خفيفة
@@ -67,13 +68,25 @@ def build_variant(root, kind, name, w, p, webp=True) -> Path:
     return out
 
 
+_ROUTES = {"products": "common.product_image", "stores": "common.store_image", "menus": "common.menu_image"}
+
+
 def widths_for(kind, p):
+    if kind == "menus":
+        return MENU_WIDTHS
     ws = PROFILES[p]["widths"]
     return tuple(x for x in ws if x <= STORE_MAX[p]) if kind == "stores" else ws
 
 
 def pregenerate(root, kind, name, everything=False):
     """بنولّد النسخ المهمة وقت الرفع (والباقي بيتولد عند أول طلب)."""
+    if kind == "menus":   # مصغّرات الشبكة للجهازين + نسخة التكبير (واضحة بما يكفي لقراءة المنيو)
+        for p, w in (("a", 240), ("a", 360), ("i", 240), ("i", 360), ("i", 1080)):
+            try:
+                build_variant(root, kind, name, w, p, True)
+            except Exception:
+                pass
+        return
     for p in PROFILES:
         ws = widths_for(kind, p)
         if not everything and kind != "products":
@@ -97,12 +110,11 @@ def delete_variants(root, kind, name):
 def attrs(kind, name, small=False, px=54):
     """src/srcset/sizes جاهزة للـ <img> حسب جهاز الزائر."""
     p = profile_for_request()
-    route = "common.product_image" if kind == "products" else "common.store_image"
-    base = url_for(route, name=name)
+    base = url_for(_ROUTES.get(kind, "common.store_image"), name=name)
     if small:
         ws, sizes = (120, 160, 240), f"{px}px"
     else:
-        ws, sizes = widths_for(kind, p), SIZES_GRID
+        ws, sizes = widths_for(kind, p), ("(max-width:560px) 46vw, 220px" if kind == "menus" else SIZES_GRID)
     mid = 160 if small else ws[0]
     srcset = ", ".join(f"{base}?w={w}&amp;p={p} {w}w" for w in ws)
     return Markup(f'src="{base}?w={mid}&amp;p={p}" srcset="{srcset}" sizes="{sizes}"')
@@ -114,13 +126,12 @@ def url_for_width(kind, name, w=480):
         return ""
     if str(name).startswith("https://"):
         return f"{name}?auto=format&fit=crop&w={w}&q=70"
-    route = "common.product_image" if kind == "products" else "common.store_image"
-    return url_for(route, name=name) + f"?w={snap(w)}&p=i"
+    return url_for(_ROUTES.get(kind, "common.store_image"), name=name) + f"?w={snap(w)}&p=i"
 
 
-def zoom_attrs(kind, name, alt=""):
+def zoom_attrs(kind, name, alt="", w=480, group=""):
     """خصائص تخلّي الصورة تتكبّر لما تتضغط (لايت بوكس). مفيش صورة = مفيش تكبير."""
     from markupsafe import Markup, escape
     if not name:
         return Markup("")
-    return Markup(f'data-zoom="{escape(url_for_width(kind, name, 480))}" data-alt="{escape(alt)}" role="button" tabindex="0" aria-label="تكبير الصورة: {escape(alt)}"')
+    return Markup(f'data-zoom="{escape(url_for_width(kind, name, w))}" data-alt="{escape(alt)}"{(' data-group="' + str(escape(group)) + '"') if group else ''} role="button" tabindex="0" aria-label="تكبير الصورة: {escape(alt)}"')

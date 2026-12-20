@@ -66,6 +66,8 @@
 
   // ---------- القائمة: تمييز الصفحة الحالية وتمرير القائمة لها على الشاشات الصغيرة ----------
   (function () {
+    $$('.tabbar a, .admin-side a').forEach(function (a) { if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page'); });
+    var more = $('.tabbar .more'); if (more) document.addEventListener('click', function (e) { if (!more.contains(e.target)) more.removeAttribute('open'); });
     var nav = $('.nav'); if (!nav) return;
     var cur = $$('a', nav).filter(function (a) { return a.pathname === location.pathname; })[0];
     if (cur) {
@@ -85,15 +87,16 @@
 
   // ---------- تحديث الهيدر (السلة والرصيد) من صفحة جديدة ----------
   function syncHeader(doc) {
-    ['#cart-pill', '#balance', '#bell-pill'].forEach(function (sel) {
-      var a = $(sel), b = $(sel, doc);
-      if (a && b && a.textContent !== b.textContent) { a.textContent = b.textContent; a.hidden = b.hidden; }
+    ['.cart-pill', '#balance', '#bell-pill', '.chat-pill', '.apill'].forEach(function (sel) {
+      var as = $$(sel), bs = $$(sel, doc);
+      as.forEach(function (a, i) { var b = bs[i]; if (a && b && a.textContent !== b.textContent) { a.textContent = b.textContent; a.hidden = b.hidden; } });
     });
   }
   function setCart(n) {
-    var p = $('#cart-pill'); if (!p) return;
-    p.textContent = n; p.hidden = !n;
-    p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump');
+    $$('.cart-pill').forEach(function (p) {
+      p.textContent = n; p.hidden = !n;
+      p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump');
+    });
   }
 
   // ---------- طلب fetch موحّد ----------
@@ -219,7 +222,7 @@
   // ---------- إضافة للسلة فورية ----------
   function cartAdd(form) {
     var qty = parseInt((form.querySelector('[name=qty]') || {}).value, 10) || 1;
-    var pill = $('#cart-pill'); if (pill) setCart((parseInt(pill.textContent, 10) || 0) + qty);
+    var pill = $('.cart-pill'); if (pill) setCart((parseInt(pill.textContent, 10) || 0) + qty);
     req(form.getAttribute('action'), { method: 'POST', body: new URLSearchParams(new FormData(form)), headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (j) { setCart(j.cart_count); toast(j.message, j.ok ? 'ok' : 'err'); })
@@ -282,11 +285,12 @@
     var pollNotif = pollNotifNow = function () {
       if (busy || navigator.onLine === false) return; busy = true;
       req('/notifications/poll?after=' + last, { headers: { 'X-Poll': '1', Accept: 'application/json' } }).then(function (r) {
+        if (r.status === 401) { location.assign('/blocked'); return null; }   // الحساب اتوقف/اتحظر: شاشة الإيقاف فوراً
         if (r.redirected && /\/login/.test(r.url)) { location.assign(r.url); return null; }
         return r.ok ? r.json() : null;
       }).then(function (j) {
         if (!j) return;
-        setBell(j.unread); setChatPill(j.chats);
+        setBell(j.unread); setChatPill(j.chats); checkRelease(j.rel);
         if (j.items.length) {
           var fresh = 0;
           j.items.forEach(function (n) {
@@ -349,13 +353,36 @@
   function syncReg(reg) {
     var role = $('input[name=role]:checked', reg), isStore = role && role.value === 'store';
     $('#storetype').classList.toggle('hidden', !isStore);
-    var st = $('select[name=store_type]', reg), isRest = isStore && st && /^(restaurant|cafe|other)$/.test(st.value);
+    var st = $('select[name=store_type]', reg), isRest = isStore && st && !!st.value;
     var sw = $('#servicewrap'); if (sw) { var other = isStore && st && st.value === 'other'; sw.classList.toggle('hidden', !other); var si = $('input', sw); if (si) si.required = !!other; }
-    var terms = $('#storeterms'); if (terms) terms.classList.toggle('hidden', !isRest);  // الإقرار وطلب الأدمن (مطعم / كافيه / أخرى)
+    var terms = $('#storeterms'); if (terms) terms.classList.toggle('hidden', !isRest);  // الإقرار وطلب الأدمن (لكل أنواع المتاجر)
     var rb = $('#regbtn'); if (rb) rb.textContent = isRest ? 'إرسال طلب التسجيل للإدارة' : 'إنشاء الحساب';
     $('#namelabel').textContent = isStore ? 'اسم المتجر' : 'الاسم';
   }
   var reg = $('#regform'); if (reg) syncReg(reg);
+
+
+  // ---------- إصدار جديد: لوحة «حدّث الآن» لو فيه تحديث أحدث من الصفحة المفتوحة ----------
+  var relBanner = null;
+  function checkRelease(rel) {
+    var mine = parseInt(document.body.getAttribute('data-rel'), 10) || 0;
+    if (!rel || !rel.id || rel.id <= mine || relBanner) return;
+    relBanner = document.createElement('div'); relBanner.className = 'push-banner rel-banner'; relBanner.setAttribute('role', 'alert');
+    var p = document.createElement('p'), b = document.createElement('button'), later = document.createElement('button'), box = document.createElement('div');
+    p.innerHTML = '🆕 <strong>تحديث جديد متاح</strong>' + (rel.version ? ' (' + rel.version.replace(/[<>&]/g, '') + ')' : '') + (rel.notes ? ': ' : '');
+    if (rel.notes) p.appendChild(document.createTextNode(rel.notes));
+    b.type = 'button'; b.className = 'btn btn-sm'; b.textContent = 'حدّث الآن';
+    later.type = 'button'; later.className = 'btn btn-sm btn-ghost'; later.textContent = 'بعدين';
+    box.className = 'pb-actions'; box.appendChild(b); box.appendChild(later);
+    relBanner.appendChild(p); relBanner.appendChild(box); document.body.appendChild(relBanner);
+    ding();
+    b.addEventListener('click', function () {
+      b.disabled = true; b.textContent = 'جاري التحديث…';
+      var go = function () { location.reload(); };
+      if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).then(go, go); else go();
+    });
+    later.addEventListener('click', function () { relBanner.remove(); });
+  }
 
   // ---------- صوت الإشعارات (WebAudio: من غير ملفات صوت) ----------
   var audioCtx = null, muted = false;
@@ -409,7 +436,7 @@
     muted = !muted; try { localStorage.setItem('atlob-mute', muted ? '1' : '0'); } catch (e) {}
     paintSnd(); if (!muted) { unlockAudio(); setTimeout(ding, 60); }
   });
-  function setChatPill(n) { var p = $('#chat-pill'); if (p && typeof n === 'number') { p.textContent = n; p.hidden = !n; } }
+  function setChatPill(n) { if (typeof n !== 'number') return; $$('.chat-pill').forEach(function (p) { p.textContent = n; p.hidden = !n; }); }
 
   // ---------- تصغير الصور قبل الرفع (رفع أسرع على النت الضعيف) ----------
   function shrink(file, maxSide) {
@@ -440,6 +467,7 @@
       if (busy || !canPoll()) return Promise.resolve();
       busy = true;
       return req('/chat/' + cid + '/poll?rev=' + rev, { headers: { Accept: 'application/json' } }).then(function (r) {
+        if (r.status === 401) { location.assign('/blocked'); return null; }
         if (r.redirected && /\/login/.test(r.url)) { location.assign(r.url); return null; }
         if (r.status === 404) { location.assign('/chats'); return null; }
         return r.ok ? r.json() : null;
@@ -656,36 +684,84 @@
   })();
 
 
-  // ---------- تكبير صورة المنتج بالضغط (ويتقفل بالضغط برّا أو ✕ أو Esc) ----------
+  // ---------- تكبير الصور بالضغط (منتجات + صفحات المنيو بسهم تالي/سابق وسحب) ----------
   (function lightbox() {
-    var box = null, lastFocus = null;
+    var box = null, lastFocus = null, list = [], idx = 0, im = null, cap = null, x0 = null;
     function close() {
       if (!box) return;
       box.remove(); box = null; document.body.classList.remove('lb-open');
       if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
     }
-    function open(src, alt) {
+    function show(i) {
+      idx = (i + list.length) % list.length;
+      var el = list[idx];
+      im.classList.remove('ld'); im.alt = el.getAttribute('data-alt') || ''; im.src = el.getAttribute('data-zoom');
+      cap.textContent = (el.getAttribute('data-alt') || '') + (list.length > 1 ? '  (' + (idx + 1) + '/' + list.length + ')' : '');
+      box.setAttribute('aria-label', im.alt || 'صورة');
+    }
+    function open(el) {
       close(); lastFocus = document.activeElement;
-      box = document.createElement('div'); box.className = 'lightbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', alt || 'صورة');
-      var fig = document.createElement('figure'), im = document.createElement('img'), x = document.createElement('button');
-      im.alt = alt || ''; im.decoding = 'async'; im.src = src;
+      var g = el.getAttribute('data-group');
+      list = g ? $$('[data-zoom][data-group="' + g + '"]') : [el];
+      box = document.createElement('div'); box.className = 'lightbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+      var fig = document.createElement('figure'), x = document.createElement('button');
+      im = document.createElement('img'); im.decoding = 'async'; cap = document.createElement('figcaption');
       x.type = 'button'; x.className = 'lb-close'; x.textContent = '✕'; x.setAttribute('aria-label', 'إغلاق');
-      fig.appendChild(im);
-      if (alt) { var c = document.createElement('figcaption'); c.textContent = alt; fig.appendChild(c); }
-      box.appendChild(fig); box.appendChild(x);
-      box.addEventListener('click', function (e) { if (e.target !== im) close(); });
+      fig.appendChild(im); fig.appendChild(cap); box.appendChild(fig); box.appendChild(x);
+      if (list.length > 1) {
+        [['lb-prev', '›', 'السابق', -1], ['lb-next', '‹', 'التالي', 1]].forEach(function (d) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'lb-nav ' + d[0]; b.textContent = d[1]; b.setAttribute('aria-label', d[2]);
+          b.addEventListener('click', function (e) { e.stopPropagation(); show(idx + d[3]); }); box.appendChild(b);
+        });
+      }
+      box.addEventListener('click', function (e) { if (e.target !== im && !(e.target.classList && e.target.classList.contains('lb-nav'))) close(); });
+      box.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+      box.addEventListener('touchend', function (e) {   // سحب يمين/شمال بيقلّب الصفحات
+        if (x0 === null || list.length < 2) return;
+        var dx = e.changedTouches[0].clientX - x0; x0 = null;
+        if (Math.abs(dx) > 60) show(idx + (dx < 0 ? 1 : -1));
+      }, { passive: true });
       document.body.appendChild(box); document.body.classList.add('lb-open'); x.focus();
+      show(list.indexOf(el));
     }
     document.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-zoom]') : null;
-      if (t) { e.preventDefault(); open(t.getAttribute('data-zoom'), t.getAttribute('data-alt')); }
+      if (t) { e.preventDefault(); open(t); }
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') close();
-      else if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.hasAttribute && e.target.hasAttribute('data-zoom')) {
-        e.preventDefault(); open(e.target.getAttribute('data-zoom'), e.target.getAttribute('data-alt'));
+      if (box) {
+        if (e.key === 'Escape') close();
+        else if (e.key === 'ArrowLeft') show(idx + 1);    // اتجاه عربي: الشمال = التالي
+        else if (e.key === 'ArrowRight') show(idx - 1);
+      } else if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.hasAttribute && e.target.hasAttribute('data-zoom')) {
+        e.preventDefault(); open(e.target);
       }
     });
+  })();
+
+
+  // ---------- رسالة الأدمن: خانة الرقم بتظهر لما يختار «حساب محدد» ----------
+  (function broadcastForm() {
+    var sel = $('select[name=audience]'), wrap = $('#onewrap'); if (!sel || !wrap) return;
+    function upd() { var one = sel.value === 'one'; wrap.classList.toggle('hidden', !one); var i = $('input', wrap); if (i) i.required = one; }
+    sel.addEventListener('change', upd); upd();
+  })();
+
+
+  // ---------- شاشة الإيقاف: عدّاد تنازلي لانتهاء الإيقاف ----------
+  (function blockedCountdown() {
+    var el = $('.b-count'); if (!el) return;
+    var end = Date.now() + (parseInt(el.getAttribute('data-secs'), 10) || 0) * 1000, box = $('.blocked');
+    function fmt(ms) {
+      var t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+      return (h ? h + ' ساعة و ' : '') + (h || m ? m + ' دقيقة و ' : '') + s + ' ثانية';
+    }
+    function tick() {
+      var left = end - Date.now();
+      if (left <= 0) { el.textContent = 'انتهى الإيقاف ✓ تقدر تسجّل دخول دلوقتي'; if (box) box.classList.add('done'); clearInterval(iv); return; }
+      el.textContent = 'باقي ' + fmt(left);
+    }
+    var iv = setInterval(tick, 1000); tick();
   })();
 
 })();

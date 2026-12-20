@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}طلبات المتاجر{% endblock %}
 {% block content %}
-<h1>طلبات تسجيل المطاعم</h1>
+<h1>طلبات تسجيل المتاجر</h1>
 <div class="chips">
   <a class="chip {{ 'on' if status == 'pending' }}" href="{{ url_for('admin.applications', status='pending') }}">قيد المراجعة</a>
   <a class="chip {{ 'on' if status == 'rejected' }}" href="{{ url_for('admin.applications', status='rejected') }}">المرفوضة</a>

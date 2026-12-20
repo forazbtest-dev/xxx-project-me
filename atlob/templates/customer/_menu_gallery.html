@@ -1,0 +1,13 @@
+{% if menu_images %}
+<section class="card menu-gallery" aria-label="منيو {{ store.name }}">
+  <h2>📋 منيو {{ store.name }} <span class="muted small">({{ menu_images | length }} صفحة · اضغط على الصورة للتكبير)</span></h2>
+  <div class="mg-grid">
+    {% for m in menu_images %}
+    <figure class="mg-item" {{ zoom('menus', m.image, (m.caption or ('منيو ' ~ store.name ~ ' - صفحة ' ~ loop.index)), 1080, 'menu') }}>
+      <img {{ img_attrs('menus', m.image) }} alt="{{ m.caption or ('صفحة منيو ' ~ loop.index) }}" width="240" height="320" loading="lazy" decoding="async">
+      {% if m.caption %}<figcaption>{{ m.caption }}</figcaption>{% endif %}
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

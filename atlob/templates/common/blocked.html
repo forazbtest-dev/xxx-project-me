@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'حساب محظور' if b.banned else 'حساب موقوف' }}{% endblock %}
+{% block content %}
+<section class="blocked card {{ 'is-ban' if b.banned else 'is-susp' }}" role="alert">
+  <div class="b-icon" aria-hidden="true">{{ '🚫' if b.banned else '⏸' }}</div>
+  <h1>{{ 'تم حظر حسابك نهائياً' if b.banned else 'حسابك موقوف مؤقتاً' }}</h1>
+  <p class="muted">{{ 'الحظر مخالفة جسيمة لشروط الاستخدام، ومابيتفكش تلقائياً.' if b.banned else 'الإيقاف ده مؤقت، وحسابك هيشتغل لوحده أول ما المدة تخلص.' }}</p>
+  {% if b.reason %}<div class="b-box"><span class="b-label">السبب</span><strong>{{ b.reason }}</strong></div>{% endif %}
+  {% if not b.banned %}
+  <div class="b-box b-time">
+    <span class="b-label">ينتهي الإيقاف</span><strong><bdi>{{ b.until }}</bdi></strong>
+    <span class="b-count" data-secs="{{ b.secs }}" aria-live="polite">باقي {{ b.secs | remain }}</span>
+  </div>
+  {% endif %}
+  <div class="actions b-actions">
+    <a class="btn" id="b-login" href="{{ url_for('auth.login') }}">رجوع لتسجيل الدخول</a>
+    <a class="btn btn-ghost" href="{{ url_for('auth.agreement') }}">📜 الإقرار والالتزام</a>
+  </div>
+  <p class="small muted">{{ 'لو شايف إن ده حصل بالغلط، تواصل مع إدارة اطلب القنطرة.' if b.banned else 'ممكن تتواصل مع الإدارة لو محتاج توضيح.' }}</p>
+</section>
+{% endblock %}

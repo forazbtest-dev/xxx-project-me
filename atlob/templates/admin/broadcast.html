@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}رسالة للكل{% endblock %}
+{% block content %}
+<h1>📢 رسالة لكل المستخدمين</h1>
+<p class="muted">الرسالة بتوصل كإشعار جوه الموقع (بصوت)، وكإشعار على الجهاز حتى لو الموقع مقفول لمن فعّل الإشعارات.</p>
+<div class="grid-2">
+  <section class="card">
+    <h2>رسالة جديدة</h2>
+    <form method="post" data-nolive data-confirm="هتبعت الرسالة دي دلوقتي للفئة المحددة؟ مفيش رجوع بعد الإرسال.">
+      {{ csrf_field() }}
+      <label>هتتبعت لمين؟
+        <select name="audience" required>
+          {% for k, v in audiences.items() %}<option value="{{ k }}" {{ 'selected' if form.get('audience') == k }}>{{ v[0] }}{% if k != 'one' %} — {{ counts[k] }}{% endif %}</option>{% endfor %}
+        </select>
+      </label>
+      <label id="onewrap" class="hidden">رقم موبايل الحساب
+        <input name="phone" inputmode="tel" maxlength="15" value="{{ form.get('phone', '') }}" placeholder="مثال: 01012345678 (عميل أو متجر أو أدمن)">
+      </label>
+      <label>عنوان الرسالة
+        <input name="title" required minlength="3" maxlength="80" value="{{ form.get('title', '') }}" placeholder="مثال: خصم 20% النهاردة بس">
+      </label>
+      <label>نص الرسالة
+        <textarea name="body" rows="4" required minlength="5" maxlength="300" placeholder="اكتب الرسالة اللي هتوصل للمستخدمين...">{{ form.get('body', '') }}</textarea>
+      </label>
+      <label>لما المستخدم يضغط عليها
+        <select name="link">{% for k, v in links.items() %}<option value="{{ k }}" {{ 'selected' if form.get('link') == k }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <button class="btn btn-block" type="submit">📤 إرسال الرسالة</button>
+    </form>
+  </section>
+  <section>
+    <h2>آخر الرسائل المُرسلة</h2>
+    {% for b in history %}
+    <article class="card">
+      <div class="between"><strong>{{ b.title }}</strong><span class="tag-inline">{{ audiences[b.audience][0] if b.audience in audiences else ('حساب محدد: ' ~ b.audience[4:] if b.audience.startswith('one:') else b.audience) }}</span></div>
+      <p>{{ b.body }}</p>
+      <p class="small muted">{{ b.created_at | dt }} · وصلت لـ {{ b.recipients }} مستخدم · بواسطة {{ b.admin_name }}</p>
+    </article>
+    {% else %}<p class="muted">لسه ما بعتّش أي رسالة.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

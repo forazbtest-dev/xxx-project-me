@@ -6,7 +6,8 @@
   <div>
     <h1>{{ '📋 منيو' if store.store_type == 'restaurant' else '📋 منتجات' }} {{ store.name }}</h1>
     <p class="muted">{{ total }} صنف · {{ stars(store.avg_rating) }} <span class="small">{{ '%.1f' % store.avg_rating }} ({{ store.rating_count }})</span></p>
-    <a class="btn btn-ghost btn-sm" href="{{ url_for('shop.store_page', store_id=store.id) }}">← صفحة المتجر والتقييمات</a>
+    <div class="actions"><a class="btn btn-ghost btn-sm" href="{{ url_for('shop.store_page', store_id=store.id) }}">← صفحة المتجر والتقييمات</a>
+    <form method="post" action="{{ url_for('chat.start', store_id=store.id) }}" data-nolive>{{ csrf_field() }}<button class="btn btn-sm" type="submit">💬 دردشة مع المتجر</button></form></div>
   </div>
 </section>
 

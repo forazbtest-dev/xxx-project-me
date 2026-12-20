@@ -260,9 +260,66 @@ def store_page(store_id):
     reviews = cache.cached(("reviews", store_id, cache.version("stores")), 60, lambda: cache.rows(db.execute(
         """SELECT r.stars, r.comment, r.created_at, u.name FROM ratings r JOIN users u ON u.id=r.user_id
            WHERE r.store_id=? AND r.comment != '' ORDER BY r.created_at DESC LIMIT 10""", (store_id,)).fetchall()))
-    return render_template("customer/store.html", store=store, products=products, offers=active_offers(db, store_id),
+    chat_row = db.execute("SELECT id FROM chats WHERE customer_id=? AND store_id=?", (g.user["id"], store_id)).fetchone()
+    return render_template("customer/store.html", chat=chat_row, menu_images=_menu_images(db, store_id), store=store, products=products, offers=active_offers(db, store_id),
                            can_rate=can_rate, mine=mine, reviews=reviews, page=page, pages=pages,
                            total_products=total_products)
+
+
+SORTS = {"new": ("الأحدث", "p.id DESC"), "likes": ("الأكثر إعجاباً", "likes DESC, p.id DESC"),
+         "cheap": ("الأرخص", "p.price ASC, p.id DESC"), "pricey": ("الأغلى", "p.price DESC, p.id DESC")}
+
+
+@bp.route("/products")
+@customer_only
+def products_page():
+    """كل المنتجات في صفحة لوحدها (شبكة مسطّحة) مع بحث وفلاتر وترتيب. المنيو المتجمّع تحت المتاجر في الرئيسية."""
+    db = get_db()
+    q = clean_text(request.args.get("q"), 60)
+    cat = request.args.get("cat", "")
+    stype = request.args.get("type", "")
+    svc = clean_text(request.args.get("svc"), 30)
+    sort = request.args.get("sort", "new")
+    cat = cat if cat in CATEGORY_MAP else ""
+    stype = stype if stype in STORE_TYPE_MAP and stype not in CHAT_STORE_TYPES else ""
+    svc = svc if stype == "other" else ""
+    sort = sort if sort in SORTS else "new"
+    page = max(1, min(request.args.get("page", 1, type=int) or 1, 100000))
+    per_page = 24
+
+    def load():
+        conds, args = [], {}
+        if cat:
+            conds.append("p.category = :cat"); args["cat"] = cat
+        if stype:
+            conds.append("u.store_type = :stype"); args["stype"] = stype
+        if svc:
+            conds.append("u.service_name = :svc"); args["svc"] = svc
+        if q:
+            conds.append("(p.name LIKE :q ESCAPE '\\' OR u.name LIKE :q ESCAPE '\\')"); args["q"] = _esc(q)
+        where = (" AND " + " AND ".join(conds)) if conds else ""
+        total = db.execute("SELECT COUNT(*) FROM products p JOIN users u ON u.id=p.store_id WHERE p.is_active=1 AND u.is_active=1 "
+                           "AND u.store_type NOT IN ('pharmacy','market')" + where, args).fetchone()[0]
+        pages = max(1, (total + per_page - 1) // per_page)
+        pg = min(page, pages)
+        rows = db.execute(PRODUCT_BASE + where + f" ORDER BY {SORTS[sort][1]} LIMIT :lim OFFSET :off",
+                          {**args, "lim": per_page, "off": (pg - 1) * per_page}).fetchall()
+        return cache.rows(rows), total, pages, pg
+
+    if q:
+        products, total, pages, page = load()
+    else:
+        products, total, pages, page = cache.cached(("products-page", cache.version("catalog"), cat, stype, svc, sort, page), 45, load)
+    (products,) = with_liked(db, g.user["id"], products)
+    services = cache.cached(("services", cache.version("stores")), 120, lambda: [r[0] for r in db.execute(
+        "SELECT DISTINCT service_name FROM users WHERE role='store' AND is_active=1 AND store_type='other' AND service_name != '' ORDER BY service_name LIMIT 24")])
+    return render_template("customer/products.html", products=products, total=total, pages=pages, page=page, q=q, cat=cat, stype=stype,
+                           svc=svc, sort=sort, sorts=SORTS, services=services)
+
+
+def _menu_images(db, store_id):
+    return cache.cached(("menu-images", store_id, cache.version("stores")), 120, lambda: cache.rows(
+        db.execute("SELECT id, image, caption FROM menu_images WHERE store_id=? ORDER BY id", (store_id,)).fetchall()))
 
 
 def _chat_store_page(db, store):
@@ -273,7 +330,7 @@ def _chat_store_page(db, store):
     reviews = cache.cached(("reviews", store["id"], cache.version("stores")), 60, lambda: cache.rows(db.execute(
         """SELECT r.stars, r.comment, r.created_at, u.name FROM ratings r JOIN users u ON u.id=r.user_id
            WHERE r.store_id=? AND r.comment != '' ORDER BY r.created_at DESC LIMIT 10""", (store["id"],)).fetchall()))
-    return render_template("customer/chat_store.html", store=store, chat=chat, can_rate=can_rate, mine=mine, reviews=reviews)
+    return render_template("customer/chat_store.html", menu_images=_menu_images(db, store["id"]), store=store, chat=chat, can_rate=can_rate, mine=mine, reviews=reviews)
 
 
 @bp.route("/s/<int:store_id>/menu")

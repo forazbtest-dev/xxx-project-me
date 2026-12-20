@@ -18,7 +18,7 @@ class UploadError(Exception):
 
 
 def save_image(file_storage, kind: str, max_side: int = 720, quality: int = 76):
-    """يرجّع (اسم_الملف, sha256 للبايتات الأصلية). kind: products | proofs | stores | chat"""
+    """يرجّع (اسم_الملف, sha256 للبايتات الأصلية). kind: products | proofs | stores | chat | menus"""
     if not file_storage or not file_storage.filename:
         raise UploadError("لازم ترفع صورة.")
     raw = file_storage.stream.read(6 * 1024 * 1024 + 1)
@@ -48,7 +48,7 @@ def save_image(file_storage, kind: str, max_side: int = 720, quality: int = 76):
     folder = Path(current_app.config["UPLOAD_DIR"]) / kind
     folder.mkdir(parents=True, exist_ok=True)
     img.save(folder / name, "JPEG", quality=quality, optimize=True, progressive=True)
-    if kind in ("products", "stores"):  # نسخ الموبايل جاهزة من أول زيارة
+    if kind in ("products", "stores", "menus"):  # نسخ الموبايل جاهزة من أول زيارة
         images.pregenerate(current_app.config["UPLOAD_DIR"], kind, name)
     return name, hashlib.sha256(raw).hexdigest()
 
@@ -59,7 +59,7 @@ def delete_image(kind: str, name: str):
     root = Path(current_app.config["UPLOAD_DIR"])
     try:
         (root / kind / name).unlink(missing_ok=True)
-        if kind in ("products", "stores"):  # النسخ المصغّرة
+        if kind in ("products", "stores", "menus"):  # النسخ المصغّرة
             images.delete_variants(root, kind, name)
     except OSError:
         pass

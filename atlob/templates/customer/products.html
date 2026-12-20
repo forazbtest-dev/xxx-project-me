@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import product_card %}
+{% block title %}المنتجات{% endblock %}
+{% block content %}
+<h1>🛍️ المنتجات</h1>
+<section class="card searchbar">
+  <form method="get" action="{{ url_for('shop.products_page') }}" class="searchform">
+    <input type="search" name="q" value="{{ q }}" placeholder="ابحث عن منتج..." maxlength="60" aria-label="بحث" autocomplete="off">
+    <select name="cat" aria-label="القسم"><option value="">كل الأقسام</option>{% for k, v in CATEGORIES %}<option value="{{ k }}" {{ 'selected' if cat == k }}>{{ v }}</option>{% endfor %}</select>
+    <select name="sort" aria-label="الترتيب">{% for k, v in sorts.items() %}<option value="{{ k }}" {{ 'selected' if sort == k }}>{{ v[0] }}</option>{% endfor %}</select>
+    <input type="hidden" name="type" value="{{ stype }}"><input type="hidden" name="svc" value="{{ svc }}">
+    <button class="btn" type="submit">بحث</button>
+  </form>
+  <div class="chips" aria-label="نوع المتجر">
+    <a class="chip {{ 'on' if not stype }}" href="{{ url_for('shop.products_page', cat=cat, sort=sort) }}">الكل</a>
+    {% for k, v in STORE_TYPES if k not in CHAT_TYPES and k != 'other' %}<a class="chip {{ 'on' if stype == k }}" href="{{ url_for('shop.products_page', type=k, cat=cat, sort=sort) }}">{{ TYPE_ICONS[k] }} {{ v }}</a>{% endfor %}
+    {% for sv in services %}<a class="chip {{ 'on' if svc == sv }}" href="{{ url_for('shop.products_page', type='other', svc=sv, cat=cat, sort=sort) }}">🏪 {{ sv }}</a>{% endfor %}
+  </div>
+  <div class="chips" aria-label="القسم">
+    <a class="chip {{ '' if cat else 'on' }}" href="{{ url_for('shop.products_page', type=stype, svc=svc, sort=sort) }}">كل الأقسام</a>
+    {% for k, v in CATEGORIES %}<a class="chip {{ 'on' if cat == k }}" href="{{ url_for('shop.products_page', cat=k, type=stype, svc=svc, sort=sort) }}">{{ v }}</a>{% endfor %}
+  </div>
+</section>
+<p class="muted small">{{ total }} منتج</p>
+<div class="grid" data-region="products-grid">
+  {% for p in products %}{{ product_card(p, current_path) }}{% else %}<p class="muted">مفيش منتجات مطابقة.</p>{% endfor %}
+</div>
+{% if pages > 1 %}<nav class="pagination" aria-label="الصفحات">
+  {% for n in range(1, pages + 1) %}<a class="page-link {{ 'active' if n == page }}" href="{{ url_for('shop.products_page', q=q, cat=cat, type=stype, svc=svc, sort=sort, page=n) }}" aria-current="{{ 'page' if n == page else 'false' }}">{{ n }}</a>{% endfor %}
+</nav>{% endif %}
+{% endblock %}

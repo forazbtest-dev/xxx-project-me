@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}إصدار تحديث{% endblock %}
+{% block content %}
+<h1>🆕 إصدار تحديث جديد</h1>
+<p class="muted">بعد ما ترفع نسخة جديدة من الموقع، أعلن عنها هنا: كل المستخدمين بيوصلهم إشعار (جوه الموقع وعلى الجهاز) فيه لينك الموقع، وبالضغط عليه بيدخلوا على الإصدار الجديد. ولو فاتحين الموقع دلوقتي بتظهر لهم لوحة «حدّث الآن».</p>
+<div class="grid-2">
+  <section class="card">
+    <form method="post" data-nolive data-confirm="تعلن الإصدار ده لكل المستخدمين؟">
+      {{ csrf_field() }}
+      <label>رقم / اسم الإصدار<input name="version" required maxlength="20" placeholder="مثال: 2.1"></label>
+      <label>إيه الجديد؟ (بيظهر للمستخدمين)<textarea name="notes" rows="4" maxlength="300" placeholder="مثال: دردشة وفواتير لكل المتاجر، منيو بالصور، صفحة منتجات جديدة"></textarea></label>
+      <label class="check"><input type="checkbox" name="notify" value="1" checked> <span>ابعت إشعار بلينك الموقع للمستخدمين</span></label>
+      <button class="btn btn-block" type="submit">📣 أعلن الإصدار</button>
+    </form>
+  </section>
+  <section>
+    <h2>الإصدارات السابقة</h2>
+    {% for r in history %}
+    <article class="card"><div class="between"><strong>الإصدار {{ r.version }}</strong><span class="small muted">{{ r.created_at | dt }}</span></div>
+      {% if r.notes %}<p>{{ r.notes }}</p>{% endif %}<p class="small muted">وصل لـ {{ r.recipients }} مستخدم · بواسطة {{ r.admin_name }}</p></article>
+    {% else %}<p class="muted">لسه ما أعلنتش أي إصدار.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

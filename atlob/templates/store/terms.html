@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}الموافقة على الإقرار{% endblock %}
+{% block content %}
+<section class="card notice"><h1>📜 محتاجين موافقتك على الإقرار</h1>
+  <p>الإقرار والالتزام بقى مطلوب من كل المتاجر. اقرأه وبعدها اضغط موافقة عشان تكمّل استخدام لوحة متجرك.</p></section>
+<article class="card agreement">
+  {% include 'common/_agreement_body.html' %}
+  <form method="post" action="{{ url_for('store.accept_terms') }}">
+    {{ csrf_field() }}
+    <label class="check"><input type="checkbox" name="agree" value="1" required> <span>قرأت الإقرار وموافق عليه</span></label>
+    <button class="btn btn-block" type="submit">موافقة ومتابعة</button>
+  </form>
+</article>
+{% endblock %}

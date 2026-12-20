@@ -1,3 +1,29 @@
+{% macro apill(n, live=False) %}<span class="apill{{ ' live' if live }}" {{ 'hidden' if (not n and not live) }}>{{ n or 0 }}</span>{% endmacro %}
+{% macro admin_menu() %}
+<div class="as-group"><h3>📊 نظرة عامة</h3>
+  <a href="{{ url_for('admin.dashboard') }}">الإحصائيات</a>
+  <a href="{{ url_for('admin.online') }}">🟢 المتصلين الآن {{ apill(admin_counts.online, True) }}</a>
+</div>
+<div class="as-group"><h3>👥 الناس</h3>
+  <a href="{{ url_for('admin.users') }}">المستخدمين</a>
+  <a href="{{ url_for('admin.applications') }}">طلبات المتاجر {{ apill(admin_counts.stores) }}</a>
+  <a href="{{ url_for('admin.resets') }}">استعادة كلمة السر {{ apill(admin_counts.resets) }}</a>
+</div>
+<div class="as-group"><h3>💰 المالية</h3>
+  <a href="{{ url_for('admin.transfers') }}">التحويلات</a>
+  <a href="{{ url_for('admin.topups') }}">الشحن {{ apill(admin_counts.topups) }}</a>
+  <a href="{{ url_for('admin.withdrawals') }}">السحب {{ apill(admin_counts.withdrawals) }}</a>
+</div>
+<div class="as-group"><h3>💬 التواصل</h3>
+  <a href="{{ url_for('admin.complaints') }}">الشكاوى {{ apill(admin_counts.complaints) }}</a>
+  <a href="{{ url_for('admin.broadcast') }}">📢 رسالة للكل</a>
+  <a href="{{ url_for('admin.release') }}">🆕 إصدار تحديث</a>
+</div>
+<div class="as-group"><h3>🛡️ النظام</h3>
+  <a href="{{ url_for('admin.audit_log') }}">السجل الأمني</a>
+  <a href="{{ url_for('admin.settings') }}">الإعدادات</a>
+</div>
+{% endmacro %}
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -11,43 +37,34 @@
   <meta name="color-scheme" content="light">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}اطلب القنطرة{% endblock %} · اطلب القنطرة</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename=asset('css/style.css')) }}">
   <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}" type="image/svg+xml">
 </head>
-<body>
+<body data-rel="{{ REL.id }}">
 <header class="topbar">
   <div class="wrap bar">
     <a class="brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="34" height="34"><span>اطلب القنطرة</span></a>
     {% if me %}
-    <nav class="nav" aria-label="القائمة الرئيسية">
+    {% if me.role != 'admin' %}<nav class="nav nav-desktop" aria-label="القائمة الرئيسية">
       {% if me.role == 'customer' %}
         <a href="{{ url_for('shop.home') }}">الرئيسية</a>
-        <a href="{{ url_for('chat.chats') }}">الدردشات<span class="pill" id="chat-pill" {{ 'hidden' if not chat_unread }}>{{ chat_unread }}</span></a>
+        <a href="{{ url_for('shop.products_page') }}">المنتجات</a>
+        <a href="{{ url_for('chat.chats') }}">الدردشات<span class="pill chat-pill" {{ 'hidden' if not chat_unread }}>{{ chat_unread }}</span></a>
         <a href="{{ url_for('shop.offers') }}">العروض</a>
         <a href="{{ url_for('shop.wallet_page') }}">المحفظة</a>
         <a href="{{ url_for('common.complaints') }}">الشكاوى</a>
-        <a class="cart-link" href="{{ url_for('shop.cart') }}">السلة<span class="pill" id="cart-pill" {{ 'hidden' if not cart_count }}>{{ cart_count }}</span></a>
+        <a class="cart-link" href="{{ url_for('shop.cart') }}">السلة<span class="pill cart-pill" {{ 'hidden' if not cart_count }}>{{ cart_count }}</span></a>
       {% elif me.role == 'store' %}
         <a href="{{ url_for('store.dashboard') }}">الرئيسية</a>
-        <a href="{{ url_for('chat.chats') }}">الدردشات<span class="pill" id="chat-pill" {{ 'hidden' if not chat_unread }}>{{ chat_unread }}</span></a>
+        <a href="{{ url_for('chat.chats') }}">الدردشات<span class="pill chat-pill" {{ 'hidden' if not chat_unread }}>{{ chat_unread }}</span></a>
         <a href="{{ url_for('store.orders') }}">الأوردرات</a>
         <a href="{{ url_for('store.wallet_page') }}">المحفظة</a>
         {% if me.store_type not in CHAT_TYPES %}<a href="{{ url_for('store.products') }}">المنتجات</a>
         <a href="{{ url_for('store.offers') }}">العروض</a>{% endif %}
+        <a href="{{ url_for('store.menu_images') }}">منيو بالصور</a>
         <a href="{{ url_for('common.complaints') }}">الشكاوى</a>
-      {% else %}
-        <a href="{{ url_for('admin.dashboard') }}">الإحصائيات</a>
-        <a href="{{ url_for('admin.transfers') }}">التحويلات</a>
-        <a href="{{ url_for('admin.topups') }}">الشحن</a>
-        <a href="{{ url_for('admin.withdrawals') }}">السحب</a>
-        <a href="{{ url_for('admin.complaints') }}">الشكاوى</a>
-        <a href="{{ url_for('admin.applications') }}">طلبات المطاعم</a>
-        <a href="{{ url_for('admin.users') }}">المستخدمين</a>
-        <a href="{{ url_for('admin.resets') }}">استعادة كلمة السر</a>
-        <a href="{{ url_for('admin.audit_log') }}">السجل الأمني</a>
-        <a href="{{ url_for('admin.settings') }}">الإعدادات</a>
       {% endif %}
-    </nav>
+    </nav>{% endif %}
     <div class="userbox">
       <a class="bell" id="bell" href="{{ url_for('common.notifications') }}" data-last="{{ last_notif }}" data-uid="{{ me.id }}" aria-label="الإشعارات">🔔<span class="pill" id="bell-pill" {{ 'hidden' if not unread }}>{{ unread }}</span></a>
       <button type="button" class="icon-btn snd" id="snd" aria-label="صوت الإشعارات" title="صوت الإشعارات">🔔</button>
@@ -58,7 +75,8 @@
   </div>
 </header>
 
-<main class="wrap" id="main">
+{% if me and me.role == 'admin' %}<div class="wrap admin-shell"><aside class="admin-side" aria-label="قائمة الإدارة">{{ admin_menu() }}</aside>{% endif %}
+<main class="{{ 'wrap' if not (me and me.role == 'admin') }} {{ 'has-tabs' if me }}" id="main">
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% if msgs %}<div class="flashes" role="status">
       {% for cat, m in msgs %}<div class="flash flash-{{ cat }}">{{ m }}</div>{% endfor %}
@@ -66,8 +84,48 @@
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
+{% if me and me.role == 'admin' %}</div>{% endif %}
 <div id="toasts" class="toasts" aria-live="polite" role="status"></div>
+{% if me %}
+<nav class="tabbar" aria-label="التنقل السريع">
+  {% if me.role == 'admin' %}
+    <a href="{{ url_for('admin.dashboard') }}"><span class="ti">📊</span><span>الإحصائيات</span></a>
+    <a href="{{ url_for('admin.users') }}"><span class="ti">👥</span><span>المستخدمين</span></a>
+    <a href="{{ url_for('admin.applications') }}"><span class="ti">🏪</span><span>الطلبات</span>{{ apill(admin_counts.stores) }}</a>
+    <a href="{{ url_for('admin.transfers') }}"><span class="ti">💸</span><span>التحويلات</span>{{ apill(admin_counts.topups + admin_counts.withdrawals) }}</a>
+    <details class="more"><summary><span class="ti">☰</span><span>المزيد</span></summary>
+      <div class="more-menu admin-more">{{ admin_menu() }}</div></details>
+  {% elif me.role == 'customer' %}
+    <a href="{{ url_for('shop.home') }}"><span class="ti">🏠</span><span>الرئيسية</span></a>
+    <a href="{{ url_for('shop.products_page') }}"><span class="ti">🛍️</span><span>المنتجات</span></a>
+    <a href="{{ url_for('chat.chats') }}"><span class="ti">💬</span><span>الدردشات</span><span class="pill chat-pill" {{ 'hidden' if not chat_unread }}>{{ chat_unread }}</span></a>
+    <a href="{{ url_for('shop.cart') }}"><span class="ti">🛒</span><span>السلة</span><span class="pill cart-pill" {{ 'hidden' if not cart_count }}>{{ cart_count }}</span></a>
+    <details class="more"><summary><span class="ti">☰</span><span>المزيد</span></summary>
+      <div class="more-menu">
+        <a href="{{ url_for('shop.wallet_page') }}">👛 المحفظة</a>
+        <a href="{{ url_for('shop.offers') }}">🔥 العروض</a>
+        <a href="{{ url_for('common.complaints') }}">📝 الشكاوى</a>
+        <a href="{{ url_for('common.notifications') }}">🔔 الإشعارات</a>
+        <a href="{{ url_for('auth.agreement') }}">📜 الإقرار</a>
+      </div></details>
+  {% else %}
+    <a href="{{ url_for('store.dashboard') }}"><span class="ti">🏠</span><span>لوحتي</span></a>
+    <a href="{{ url_for('store.orders') }}"><span class="ti">📦</span><span>الأوردرات</span></a>
+    <a href="{{ url_for('chat.chats') }}"><span class="ti">💬</span><span>الدردشات</span><span class="pill chat-pill" {{ 'hidden' if not chat_unread }}>{{ chat_unread }}</span></a>
+    <a href="{{ url_for('store.wallet_page') }}"><span class="ti">👛</span><span>المحفظة</span></a>
+    <details class="more"><summary><span class="ti">☰</span><span>المزيد</span></summary>
+      <div class="more-menu">
+        {% if me.store_type not in CHAT_TYPES %}<a href="{{ url_for('store.products') }}">🍽️ المنتجات</a>
+        <a href="{{ url_for('store.offers') }}">🔥 العروض</a>{% endif %}
+        <a href="{{ url_for('store.menu_images') }}">📋 منيو بالصور</a>
+        <a href="{{ url_for('common.complaints') }}">📝 الشكاوى</a>
+        <a href="{{ url_for('common.notifications') }}">🔔 الإشعارات</a>
+        <a href="{{ url_for('auth.agreement') }}">📜 الإقرار</a>
+      </div></details>
+  {% endif %}
+</nav>
+{% endif %}
 <footer class="foot">اطلب القنطرة · طلبك يوصلك بأمان · <a href="{{ url_for('auth.agreement') }}">الإقرار والالتزام</a></footer>
-<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+<script src="{{ url_for('static', filename=asset('js/app.js')) }}" defer></script>
 </body>
 </html>

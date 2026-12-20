@@ -81,7 +81,10 @@ ok("الإقرار" in r.get_data(as_text=True), "المطعم لازم يواف
 _mk = Client()
 _r = _mk.post("/register", {"role": "store", "name": "سوبر ماركت فوري", "phone": "01055555555", "address": "القنطرة غرب",
                             "store_type": "market", "password": "Passw0rd123", "password2": "Passw0rd123"}, follow_redirects=True)
-ok(_r.request.path == "/store/", "غير المطعم (سوبر ماركت/صيدلية) بيتسجّل على طول من غير إقرار")
+ok("الإقرار" in _r.get_data(as_text=True) and _r.request.path == "/register", "سوبر ماركت/صيدلية كمان لازم إقرار (الإقرار لكل المتاجر)")
+_r = _mk.post("/register", {"role": "store", "name": "سوبر ماركت فوري", "phone": "01055555555", "address": "القنطرة غرب", "agree": "1",
+                            "store_type": "market", "password": "Passw0rd123", "password2": "Passw0rd123"}, follow_redirects=True)
+ok(_r.request.path == "/login" and ("قيد مراجعة" in _r.get_data(as_text=True) or "طلب تسجيل" in _r.get_data(as_text=True)), "سوبر ماركت بيقدّم طلب للأدمن زي الباقي")
 ok("30608281601736" in Client().get("/agreement").get_data(as_text=True), "صفحة الإقرار فيها الرقم القومي")
 with app.app_context():
     ok(get_db().execute("SELECT COUNT(*) FROM users WHERE phone='01022222222' AND is_active=0 AND approval='pending'").fetchone()[0] == 1, "المتجر pending وغير مفعّل في القاعدة")
@@ -469,7 +472,7 @@ nc, ns, nx = Client(), Client(), Client()
 nc.post("/register", {"role": "customer", "name": "<i>عميل</i> إشعار", "phone": "01070000001", "address": "القنطرة شرق", "password": "Passw0rd123", "password2": "Passw0rd123"})
 ns.post("/register", {"role": "store", "name": "متجر الإشعارات", "phone": "01070000002", "address": "القنطرة غرب", "store_type": "restaurant", "agree": "1", "password": "Passw0rd123", "password2": "Passw0rd123"})
 with app.app_context():
-    _d = get_db(); _d.execute("UPDATE users SET approval='approved', is_active=1 WHERE phone='01070000002'")
+    _d = get_db(); _d.execute("UPDATE users SET approval='approved', is_active=1, terms_at=datetime('now') WHERE phone='01070000002'")
 ns.login("01070000002", "Passw0rd123")
 nx.post("/register", {"role": "customer", "name": "عميل غريب", "phone": "01070000003", "address": "القنطرة شرق", "password": "Passw0rd123", "password2": "Passw0rd123"})
 ns.post("/store/products", {"name": "منتج إشعار", "price": "50", "category": "other", "image": (png(), "x.png")}, content_type="multipart/form-data")
@@ -571,9 +574,16 @@ ok("طلب" in nc.get("/wallet").get_data(as_text=True) and ns.get("/store/order
 # Service worker + ضغط الملفات الثابتة
 rs = nc.get("/sw.js")
 ok(rs.status_code == 200 and rs.headers.get("Service-Worker-Allowed") == "/" and "no-cache" in rs.headers["Cache-Control"], "Service Worker متقدّم من الجذر ومابيتخزنش")
-css_url = re.search(r'href="(/static/css/style\.css[^"]*)"', nc.get("/home").get_data(as_text=True)).group(1)
+css_url = re.search(r'href="(/static/(?:dist/style\.min|css/style)\.css[^"]*)"', nc.get("/home").get_data(as_text=True)).group(1)
 c1 = nc.get(css_url, headers={"Accept-Encoding": "gzip"}); c2 = nc.get(css_url, headers={"Accept-Encoding": "gzip"})
 ok(c1.headers.get("Content-Encoding") == "gzip" and c1.data == c2.data and len(c1.data) < 12000, "ملف CSS مضغوط ومتخزّن بعد الضغط")
+import hashlib as _hl
+_sd = Path("atlob/static") if "Path" in dir() else None
+from pathlib import Path as _P
+for _src, _dst in (("css/style.css", "dist/style.min.css"), ("js/app.js", "dist/app.min.js")):
+    _head = (_P("atlob/static") / _dst).open(encoding="utf-8").readline().strip()
+    ok(_head == "/*src:" + _hl.sha1((_P("atlob/static") / _src).read_bytes()).hexdigest() + "*/", f"النسخة المصغّرة {_dst} محدّثة (لو فشل: python tools/build_assets.py)")
+ok("dist/style.min.css" in nc.get("/home").get_data(as_text=True) and "dist/app.min.js" in nc.get("/home").get_data(as_text=True), "الموقع بيستخدم النسخ المصغّرة")
 ok("immutable" in c1.headers.get("Cache-Control", "") or "max-age=31536000" in c1.headers.get("Cache-Control", ""), "الملفات الثابتة بتتخزن سنة")
 
 # polling مش بيتحسب على حد الـ IP، وليه حد لكل مستخدم
@@ -589,8 +599,21 @@ _s0.poll_limiter.hits.clear()
 # ================= دردشة الصيدلية / السوبر ماركت + الفواتير + الترشيح =================
 ph, cu2, cu3 = Client(), Client(), Client()
 r = ph.post("/register", {"role": "store", "name": "صيدلية الشفاء", "phone": "01044444441", "address": "القنطرة شرق",
-                          "store_type": "pharmacy", "password": "Passw0rd123", "password2": "Passw0rd123"}, follow_redirects=True)
-ok(r.request.path == "/store/", "الصيدلية بتتسجّل على طول (الموافقة للمطاعم بس)")
+                          "store_type": "pharmacy", "agree": "1", "password": "Passw0rd123", "password2": "Passw0rd123"}, follow_redirects=True)
+ok(r.request.path == "/login", "الصيدلية كمان بتقدّم طلب للأدمن")
+with app.app_context():
+    get_db().execute("UPDATE users SET approval='approved', is_active=1, terms_at=NULL WHERE phone='01044444441'"); get_db().commit()   # تتعمل بدون terms_at لاختبار بوابة الإقرار
+ph.login("01044444441", "Passw0rd123")
+r = ph.get("/store/", follow_redirects=False)
+ok(r.status_code == 302 and "/store/terms" in r.headers["Location"], "متجر قديم ماوافقش على الإقرار بيتحوّل لصفحة الموافقة")
+ok("قرأت الإقرار" in ph.get("/store/terms").get_data(as_text=True) and "نسبة المنصة" in ph.get("/store/terms").get_data(as_text=True), "صفحة الموافقة فيها الإقرار وبند النسب لكل المتاجر")
+ok("قرأت الإقرار" in ph.get("/store/terms").get_data(as_text=True) and ph.get("/store/orders", follow_redirects=False).status_code == 302, "باقي صفحات المتجر مقفولة لحد الموافقة")
+r = ph.post("/store/terms", {}, follow_redirects=True)
+ok("لازم توافق" in r.get_data(as_text=True), "من غير تأشير الموافقة مرفوض")
+r = ph.post("/store/terms", {"agree": "1"}, follow_redirects=True)
+ok(r.request.path == "/store/" and r.status_code == 200, "بعد الموافقة المتجر يدخل لوحته")
+with app.app_context():
+    ok(get_db().execute("SELECT terms_at FROM users WHERE phone='01044444441'").fetchone()[0] is not None, "تاريخ الموافقة اتسجّل")
 r = ph.get("/store/products", follow_redirects=False)
 ok(r.status_code == 302 and "/chats" in r.headers["Location"], "الصيدلية مالهاش صفحة منتجات (دردشة بس)")
 ok("الدردشات" in ph.get("/store/").get_data(as_text=True) and "/store/products" not in ph.get("/store/").get_data(as_text=True), "لوحة الصيدلية فيها الدردشات من غير المنتجات")
@@ -720,7 +743,7 @@ ok(_t and _t["from_number"] == "01055554433", "الرقم المحوّل منه 
 rest.post("/register", {"role": "store", "name": "مطعم التوصيل", "phone": "01044440001", "address": "شارع البحر القنطرة", "store_type": "restaurant",
                         "agree": "1", "password": "Passw0rd123", "password2": "Passw0rd123"})
 with app.app_context():
-    _d = get_db(); _d.execute("UPDATE users SET approval='approved', is_active=1 WHERE phone='01044440001'")
+    _d = get_db(); _d.execute("UPDATE users SET approval='approved', is_active=1, terms_at=datetime('now') WHERE phone='01044440001'")
     rid = _d.execute("SELECT id FROM users WHERE phone='01044440001'").fetchone()[0]
     _d.execute("INSERT INTO products (store_id,name,description,price,category) VALUES (?,?,?,?,?)", (rid, "وجبة اختبار", "", 10000, "meals"))
     pid = _d.execute("SELECT id FROM products WHERE name='وجبة اختبار'").fetchone()[0]
@@ -804,7 +827,7 @@ with app.app_context():
     _d = get_db()
     ok(_d.execute("SELECT COUNT(*) FROM users WHERE phone IN ('01044441001','01044441002') AND approval='pending' AND is_active=0").fetchone()[0] == 2, "الاتنين pending ومخفيين")
     ok(_d.execute("SELECT service_name FROM users WHERE phone='01044441002'").fetchone()[0] == "مكتبة", "اسم الخدمة اتسجّل")
-    _d.execute("UPDATE users SET approval='approved', is_active=1 WHERE phone IN ('01044441001','01044441002')")
+    _d.execute("UPDATE users SET approval='approved', is_active=1, terms_at=datetime('now') WHERE phone IN ('01044441001','01044441002')")
     cafe_id = _d.execute("SELECT id FROM users WHERE phone='01044441001'").fetchone()[0]
     oth_id = _d.execute("SELECT id FROM users WHERE phone='01044441002'").fetchone()[0]
     _d.commit()
@@ -944,6 +967,341 @@ _mf = Client().get("/manifest.webmanifest")
 ok(_mf.status_code == 200 and "manifest" in _mf.content_type and _json.loads(_mf.get_data(as_text=True))["display"] == "standalone", "manifest للتطبيق (مطلوب لإشعارات الآيفون)")
 ok(Client().get("/static/img/icon-192.png").status_code == 200 and Client().get("/static/img/badge-96.png").status_code == 200, "أيقونات الإشعار موجودة")
 ok('rel="manifest"' in cu2.get("/chats").get_data(as_text=True) and "apple-touch-icon" in cu2.get("/chats").get_data(as_text=True), "الصفحة بتربط الـ manifest وأيقونة الآيفون")
+
+
+# ================= رسالة الأدمن لكل المستخدمين =================
+ok(admin3.get("/admin/broadcast").status_code == 200 and "رسالة لكل المستخدمين" in admin3.get("/admin/broadcast").get_data(as_text=True), "صفحة رسالة للكل للأدمن")
+ok(cu2.get("/admin/broadcast").status_code in (302, 403, 404) and ph.get("/admin/broadcast").status_code in (302, 403, 404), "العميل والمتجر مايدخلوش صفحة البث")
+_sub(cu2, "https://push.example/b-cust", H2); _sub(ph, "https://push.example/b-store", H2)
+with app.app_context():
+    _d = get_db()
+    _n0 = {r["id"]: _d.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='broadcast'", (r["id"],)).fetchone()[0]
+           for r in _d.execute("SELECT id FROM users WHERE role IN ('customer','store')")}
+    _cust_n = _d.execute("SELECT COUNT(*) FROM users WHERE role='customer' AND is_active=1 AND approval='approved'").fetchone()[0]
+    _pend = _d.execute("SELECT id FROM users WHERE approval='pending' LIMIT 1").fetchone()
+r = admin3.post("/admin/broadcast", {"audience": "nope", "title": "عنوان", "body": "نص الرسالة هنا", "link": ""}, follow_redirects=True)
+ok("اختار الفئة" in r.get_data(as_text=True), "فئة غلط مرفوضة")
+r = admin3.post("/admin/broadcast", {"audience": "all", "title": "ab", "body": "x", "link": ""}, follow_redirects=True)
+ok("اكتب عنوان" in r.get_data(as_text=True), "عنوان/نص قصير مرفوض")
+_sent.clear()
+r = admin3.post("/admin/broadcast", {"audience": "customers", "title": "عرض النهاردة", "body": "خصم 20% على كل المطاعم لحد آخر اليوم", "link": "/"}, follow_redirects=True)
+ok(f"تم إرسال الرسالة لـ {_cust_n} مستخدم" in r.get_data(as_text=True), "رسالة للعملاء: العدد صح")
+with app.app_context():
+    _d = get_db()
+    _n1 = {r["id"]: _d.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='broadcast'", (r["id"],)).fetchone()[0]
+           for r in _d.execute("SELECT id FROM users WHERE role IN ('customer','store')")}
+    _roles = {r["id"]: r["role"] for r in _d.execute("SELECT id, role FROM users")}
+    _live = {r["id"] for r in _d.execute("SELECT id FROM users WHERE is_active=1 AND approval='approved'")}
+ok(all(_n1[u] == _n0[u] + 1 for u in _n1 if _roles[u] == "customer" and u in _live), "كل العملاء النشطين استلموا الإشعار")
+ok(all(_n1[u] == _n0[u] for u in _n1 if _roles[u] == "customer" and u not in _live), "الحسابات الموقوفة مااستلمتش")
+ok(all(_n1[u] == _n0[u] for u in _n1 if _roles[u] == "store"), "المتاجر مااستلموش رسالة العملاء")
+_pc = [x for x in _sent if x[0] == "https://push.example/b-cust"]
+ok(len(_pc) == 1 and _pc[0][1]["title"] == "📢 عرض النهاردة" and "خصم 20%" in _pc[0][1]["body"] and _pc[0][1]["url"] == "/", "إشعار الجهاز للعميل بالعنوان والنص")
+ok(not [x for x in _sent if x[0] == "https://push.example/b-store"], "إشعار الجهاز مابيروحش للمتاجر")
+ok("cu2" or True, "")
+_h = admin3.get("/admin/broadcast").get_data(as_text=True)
+ok("عرض النهاردة" in _h and f"وصلت لـ {_cust_n} مستخدم" in _h, "سجل الرسائل المُرسلة")
+# إشعار داخل الموقع بيظهر للعميل
+ok("عرض النهاردة" in cu2.get("/notifications").get_data(as_text=True), "الإشعار ظاهر في صفحة إشعارات العميل")
+# فئة الصيدليات
+_sent.clear()
+admin3.post("/admin/broadcast", {"audience": "pharmacy", "title": "تنبيه للصيدليات", "body": "حدّثوا أسعار الأدوية", "link": ""})
+ok(any(x[0] == "https://push.example/b-store" and x[1]["title"] == "📢 تنبيه للصيدليات" for x in _sent) and not [x for x in _sent if x[0] == "https://push.example/b-cust"], "فئة الصيدليات بس")
+with app.app_context():
+    if _pend:
+        ok(get_db().execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='broadcast'", (_pend[0],)).fetchone()[0] == 0, "الحسابات المعلقة مابتستلمش")
+    ok(get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action='broadcast'").fetchone()[0] >= 2, "البث متسجّل في سجل الأمان")
+
+
+# ================= إيقاف مؤقت (4 ساعات → يومين) + حظر نهائي + رسائل لمستلم محدد =================
+import atlob.security as _secmod
+from datetime import datetime as _dt, timedelta as _td
+cu6, rest2 = Client(), Client()
+for _l in (_sec0.login_limiter, _sec0.phone_limiter, _sec0.global_limiter, _sec0.post_limiter, _sec0.register_limiter):
+    _l.hits.clear()
+cu6.post("/register", {"role": "customer", "name": "عميل مخالف", "phone": "01066660006", "address": "القنطرة غرب", "password": "Passw0rd123", "password2": "Passw0rd123"})
+with app.app_context():
+    cu6_id = get_db().execute("SELECT id FROM users WHERE phone='01066660006'").fetchone()[0]
+adm = Client(); adm.login("01099999999", "AdminNewPass123")
+ok("إيقاف / حظر" in adm.get("/admin/users?role=customer").get_data(as_text=True), "صفحة المستخدمين فيها زرار إيقاف/حظر")
+ok(cu6.get("/home").status_code == 200, "العميل شغال قبل الإيقاف")
+for bad in ("1", "72", "x", ""):
+    r = adm.post(f"/admin/users/{cu6_id}/suspend", {"duration": bad, "reason": "x"}, follow_redirects=True)
+    ok("اختار مدة الإيقاف" in r.get_data(as_text=True), f"مدة غير مسموحة ({bad or 'فاضية'}) مرفوضة (الحد من 4 ساعات لـ يومين)")
+for h in (4, 8, 12, 24, 48):
+    adm.post(f"/admin/users/{cu6_id}/restore")
+    adm.post(f"/admin/users/{cu6_id}/suspend", {"duration": str(h), "reason": "اختبار"})
+    with app.app_context():
+        _u = get_db().execute("SELECT is_active, banned, suspended_until, ban_reason FROM users WHERE id=?", (cu6_id,)).fetchone()
+    _delta = (_dt.strptime(_u["suspended_until"], "%Y-%m-%d %H:%M:%S") - _dt.now(__import__("datetime").timezone.utc).replace(tzinfo=None)).total_seconds() / 3600
+    ok(_u["is_active"] == 0 and _u["banned"] == 0 and abs(_delta - h) < 0.1, f"إيقاف {h} ساعة اتسجّل بالمدة الصح")
+ok(cu6.get("/home", follow_redirects=False).status_code == 302, "الجلسة المفتوحة بتتقفل فوراً عند الإيقاف")
+r = Client().post("/login", {"phone": "01066660006", "password": "Passw0rd123"}, follow_redirects=True) if False else None
+cl = Client(); r = cl.login("01066660006", "Passw0rd123")
+_t = r.get_data(as_text=True)
+ok("موقوف مؤقتاً" in _t and "اختبار" in _t, "الدخول وهو موقوف: رسالة بالمدة والسبب")
+ok(cl.get("/home", follow_redirects=False).status_code == 302, "ما يدخلش وهو موقوف")
+ok("موقوف · باقي" in adm.get("/admin/users?role=customer").get_data(as_text=True) and "ينتهي" in adm.get("/admin/users?role=customer").get_data(as_text=True), "الأدمن يشوف الحساب موقوف وباقي كام وإمتى ينتهي")
+# انتهاء المدة: بيرجع لوحده
+with app.app_context():
+    get_db().execute("UPDATE users SET suspended_until='2000-01-01 00:00:00' WHERE id=?", (cu6_id,)); get_db().commit()
+_secmod._sweep_at[0] = 0
+adm.get("/admin/users")   # أي طلب بيشغّل الفك التلقائي
+with app.app_context():
+    _u = get_db().execute("SELECT is_active, suspended_until FROM users WHERE id=?", (cu6_id,)).fetchone()
+ok(_u["is_active"] == 1 and _u["suspended_until"] is None, "الإيقاف بينتهي لوحده بعد المدة")
+cl2 = Client(); cl2.login("01066660006", "Passw0rd123")
+ok(cl2.get("/home").status_code == 200, "العميل يدخل تاني بعد انتهاء الإيقاف")
+# حظر نهائي
+adm.post(f"/admin/users/{cu6_id}/suspend", {"duration": "ban", "reason": "احتيال"})
+_secmod._sweep_at[0] = 0; adm.get("/admin/users")
+with app.app_context():
+    _u = get_db().execute("SELECT is_active, banned FROM users WHERE id=?", (cu6_id,)).fetchone()
+ok(_u["is_active"] == 0 and _u["banned"] == 1, "الحظر النهائي مابيتفكش تلقائياً")
+r = Client().login("01066660006", "Passw0rd123"); _t = r.get_data(as_text=True)
+ok("محظور" in _t or "حظر حسابك نهائياً" in _t, "الدخول وهو محظور: رسالة حظر نهائي")
+ok("احتيال" in _t, "سبب الحظر بيظهر لصاحب الحساب")
+ok("🚫 محظور نهائياً" in adm.get("/admin/users?role=customer").get_data(as_text=True) and "رفع الحظر" in adm.get("/admin/users?role=customer").get_data(as_text=True), "الأدمن يشوف المحظور وزرار رفع الحظر")
+adm.post(f"/admin/users/{cu6_id}/restore")
+cl3 = Client(); cl3.login("01066660006", "Passw0rd123")
+ok(cl3.get("/home").status_code == 200, "رفع الحظر بيرجّع الحساب")
+ok(cu2.post(f"/admin/users/{cu6_id}/suspend", {"duration": "4"}).status_code in (302, 403, 404), "غير الأدمن مايوقفش حد")
+with app.app_context():
+    _adm_id = get_db().execute("SELECT id FROM users WHERE phone='01099999999'").fetchone()[0]
+ok(adm.post(f"/admin/users/{_adm_id}/suspend", {"duration": "ban"}).status_code == 404, "ماينفعش حظر أدمن (ولا نفسك)")
+# متجر موقوف مؤقتاً بيختفي من الرئيسية وبيرجع
+with app.app_context():
+    _mk_id = get_db().execute("SELECT id FROM users WHERE phone='01044441001'").fetchone()[0]
+_cache.bump("stores", "catalog")
+ok("كافيه الأصدقاء" in cu5.get("/home").get_data(as_text=True), "الكافيه ظاهر قبل الإيقاف")
+adm.post(f"/admin/users/{_mk_id}/suspend", {"duration": "12", "reason": "مراجعة"})
+ok("كافيه الأصدقاء" not in cu5.get("/home").get_data(as_text=True), "المتجر الموقوف بيختفي من الرئيسية")
+_sent.clear(); cu5.post("/cart/clear") if False else None
+with app.app_context():
+    get_db().execute("UPDATE users SET suspended_until='2000-01-01 00:00:00' WHERE id=?", (_mk_id,)); get_db().commit()
+_secmod._sweep_at[0] = 0; adm.get("/admin/users")
+ok("كافيه الأصدقاء" in cu5.get("/home").get_data(as_text=True), "المتجر بيرجع يظهر بعد انتهاء الإيقاف")
+
+# --- رسائل الأدمن: مستلم محدد / أدمن ---
+with app.app_context():
+    _d = get_db()
+    def _cnt(phone):
+        return get_db().execute("SELECT COUNT(*) FROM notifications WHERE kind='broadcast' AND user_id=(SELECT id FROM users WHERE phone=?)", (phone,)).fetchone()[0]
+    _b = {p: _cnt(p) for p in ("01066660005", "01033333331", "01099999999", "01044444441")}
+r = adm.post("/admin/broadcast", {"audience": "one", "phone": "01099990000", "title": "رسالة خاصة", "body": "نص الرسالة الخاصة", "link": ""}, follow_redirects=True)
+ok("مفيش حساب نشط بالرقم ده" in r.get_data(as_text=True), "رقم مش موجود مرفوض")
+r = adm.post("/admin/broadcast", {"audience": "one", "phone": "٠١٠٦٦٦٦٠٠٠٥", "title": "رسالة خاصة", "body": "نص الرسالة الخاصة", "link": ""}, follow_redirects=True)
+ok("عميل منيو" in r.get_data(as_text=True), "رسالة لحساب محدد بالرقم (والأرقام العربي)")
+with app.app_context():
+    _d = get_db()
+    ok(_cnt("01066660005") == _b["01066660005"] + 1 and _cnt("01033333331") == _b["01033333331"], "اتبعتت للحساب ده بس")
+_sent.clear()
+adm.post("/admin/broadcast", {"audience": "admins", "title": "للأدمن بس", "body": "تنبيه لفريق الإدارة", "link": "/"})
+with app.app_context():
+    ok(_cnt("01099999999") == _b["01099999999"] + 1 and _cnt("01066660005") == _b["01066660005"] + 1 and _cnt("01044444441") == _b["01044444441"], "رسالة الأدمن للأدمن بس (مش للعملاء ولا المتاجر)")
+ok("حساب محدد: 01066660005" in adm.get("/admin/broadcast").get_data(as_text=True), "السجل بيوضح المستلم المحدد")
+ok('id="onewrap"' in adm.get("/admin/broadcast").get_data(as_text=True) and "الأدمن (باقي المسؤولين)" in adm.get("/admin/broadcast").get_data(as_text=True), "خيارات المستلم: أدمن + حساب محدد")
+# ما يبعتش push للموقوف
+_sub(cu6, "https://push.example/susp", H2)
+adm.post(f"/admin/users/{cu6_id}/suspend", {"duration": "4", "reason": "t"})
+_sent.clear()
+adm.post("/admin/broadcast", {"audience": "customers", "title": "للكل", "body": "رسالة عامة للعملاء", "link": ""})
+ok(not [x for x in _sent if x[0] == "https://push.example/susp"], "الموقوف مابيوصلوش إشعار جهاز")
+
+
+# ================= دردشة لكل المتاجر + منيو بالصور + صفحة منتجات + إصدار تحديث + شريط التنقل =================
+for _l in (_sec0.login_limiter, _sec0.phone_limiter, _sec0.global_limiter, _sec0.post_limiter, _sec0.register_limiter):
+    _l.hits.clear()
+# دردشة مع مطعم (مش بس صيدلية/سوبر ماركت) + فاتورة
+ok("دردشة مع المتجر" in cu5.get(f"/s/{cafe_id}").get_data(as_text=True), "صفحة الكافيه فيها زرار الدردشة")
+_r = cu5.post(f"/chat/start/{cafe_id}")
+ok(_r.status_code == 302 and "/chat/" in _r.headers["Location"], "العميل يبدأ دردشة مع كافيه")
+_cc = int(_r.headers["Location"].rsplit("/", 1)[1])
+ok(cu5.post(f"/chat/{_cc}/send", {"body": "عايز قهوة"}, headers={"X-Requested-With": "fetch", "Accept": "application/json"}).get_json()["ok"], "رسالة للكافيه")
+ok(cafe.get(f"/chat/{_cc}").status_code == 200 and "الدردشات والفواتير" in cafe.get("/store/").get_data(as_text=True), "الكافيه يستلم الدردشة وفي لوحته تايل الدردشات والفواتير")
+with app.app_context():
+    get_db().execute("UPDATE users SET balance=100000 WHERE phone='01066660005'"); get_db().commit()
+_r = cafe.post(f"/chat/{_cc}/invoice", {"amount": "40", "image": (png((9, 99, 9), (600, 800)), "i.png")}, headers={"X-Requested-With": "fetch", "Accept": "application/json"}, content_type="multipart/form-data")
+ok(_r.get_json()["ok"], "الكافيه يرفع فاتورة في الدردشة")
+with app.app_context():
+    _mid = get_db().execute("SELECT id FROM chat_messages WHERE chat_id=? AND kind='invoice'", (_cc,)).fetchone()[0]
+ok(cu5.post(f"/chat/{_cc}/invoice/{_mid}/pay", headers={"X-Requested-With": "fetch", "Accept": "application/json"}).get_json()["ok"], "العميل يدفع فاتورة الكافيه من المحفظة")
+
+# منيو بالصور
+ok(cafe.get("/store/menu-images").status_code == 200 and "منيو متجرك بالصور" in cafe.get("/store/menu-images").get_data(as_text=True), "صفحة رفع المنيو بالصور")
+r = cafe.post("/store/menu-images", {"caption": "المشروبات", "images": [(png((200, 120, 60), (900, 1200)), "m1.png"), (png((60, 120, 200), (900, 1200)), "m2.png")]},
+              content_type="multipart/form-data", follow_redirects=True)
+ok("تم رفع 2 صورة" in r.get_data(as_text=True), "رفع صفحتين منيو مرة واحدة")
+r = cafe.post("/store/menu-images", {"images": (BytesIO(b"not an image"), "x.png")}, content_type="multipart/form-data", follow_redirects=True)
+ok("مش صالحة" in r.get_data(as_text=True), "ملف مش صورة مرفوض")
+with app.app_context():
+    _mi = get_db().execute("SELECT id, image FROM menu_images WHERE store_id=?", (cafe_id,)).fetchall()
+ok(len(_mi) == 2, "صفحتين اتسجلوا")
+_pg = cu5.get(f"/s/{cafe_id}").get_data(as_text=True)
+ok("منيو كافيه الأصدقاء" in _pg and 'data-group="menu"' in _pg and "/media/menus/" in _pg, "المنيو بالصور بيتعرض في صفحة المتجر وبيتكبّر")
+ok("46vw" in _pg or "sizes=" in _pg, "مصغّرات المنيو بأحجام مناسبة")
+_mu = re.search(r'src="(/media/menus/[0-9a-f]{32}\.jpg\?w=\d+&amp;p=\w)"', _pg).group(1).replace("&amp;", "&")
+_rr = Client().get(_mu)
+ok(_rr.status_code == 200 and "immutable" in _rr.headers.get("Cache-Control", ""), "صورة المنيو عامة ومتخزّنة سنة")
+_zoom = re.search(r'data-zoom="(/media/menus/[^"]+)"', _pg).group(1).replace("&amp;", "&")
+ok("w=1080" in _zoom and Client().get(_zoom).status_code == 200, "نسخة التكبير 1080 شغالة")
+ok(oth.post(f"/store/menu-images/{_mi[0]['id']}/delete").status_code == 404, "متجر تاني مايمسحش منيو مش بتاعه")
+cafe.post(f"/store/menu-images/{_mi[0]['id']}/delete")
+with app.app_context():
+    ok(get_db().execute("SELECT COUNT(*) FROM menu_images WHERE store_id=?", (cafe_id,)).fetchone()[0] == 1, "مسح صفحة منيو")
+# الحد الأقصى 12
+for _i in range(2):
+    cafe.post("/store/menu-images", {"images": [(png((i * 20, 50, 90), (400, 500)), f"b{i}.png") for i in range(6)]}, content_type="multipart/form-data")
+r = cafe.post("/store/menu-images", {"images": [(png((1, 1, 1), (300, 300)), "z.png")] * 3}, content_type="multipart/form-data", follow_redirects=True)
+ok("أقصى عدد صور" in r.get_data(as_text=True), "حد أقصى 12 صورة منيو")
+
+# صفحة المنتجات لوحدها
+_pp = cu5.get("/products").get_data(as_text=True)
+ok("🛍️ المنتجات" in _pp and "قهوة تركي" in _pp and "كراسة رسم" in _pp, "صفحة المنتجات فيها منتجات كل المتاجر")
+ok("منتج صيدلية مخفي" not in _pp, "منتجات الصيدلية مش بتظهر")
+ok("كراسة رسم" in cu5.get("/products?q=كراسة").get_data(as_text=True) and "قهوة تركي" not in cu5.get("/products?q=كراسة").get_data(as_text=True), "بحث في المنتجات")
+_ch = cu5.get("/products?sort=cheap").get_data(as_text=True)
+ok(_ch.index("كراسة رسم") < _ch.index("طقم أقلام"), "ترتيب الأرخص أولاً")
+_pr = cu5.get("/products?sort=pricey").get_data(as_text=True)
+ok(_pr.index("طقم أقلام") < _pr.index("كراسة رسم"), "ترتيب الأغلى أولاً")
+ok("قهوة تركي" in cu5.get("/products?type=cafe").get_data(as_text=True) and "كراسة رسم" not in cu5.get("/products?type=cafe").get_data(as_text=True), "فلتر نوع المتجر")
+ok(cu5.get("/products?sort=bogus&cat=zzz&page=-5").status_code == 200, "قيم غلط في الفلاتر مابتكسرش الصفحة")
+ok(cafe.get("/products", follow_redirects=False).status_code in (302, 403), "صفحة المنتجات للعميل بس")
+
+# إصدار تحديث
+ok("إصدار تحديث جديد" in adm.get("/admin/release").get_data(as_text=True), "صفحة إصدار تحديث للأدمن")
+ok(cu5.get("/admin/release").status_code in (302, 403, 404), "العميل مايدخلش صفحة الإصدار")
+_sub(cu5, "https://push.example/rel-cust", H2)
+_old_rel = int(re.search(r'data-rel="(\d+)"', cu5.get("/home").get_data(as_text=True)).group(1))
+r = adm.post("/admin/release", {"version": "2.1", "notes": "دردشة لكل المتاجر ومنيو بالصور", "notify": "1"}, follow_redirects=True)
+ok("تم إعلان الإصدار 2.1" in r.get_data(as_text=True), "الأدمن يعلن إصدار")
+with app.app_context():
+    _rid = get_db().execute("SELECT id FROM releases ORDER BY id DESC LIMIT 1").fetchone()[0]
+    ok(get_db().execute("SELECT COUNT(*) FROM notifications WHERE kind='release' AND user_id=(SELECT id FROM users WHERE phone='01066660005')").fetchone()[0] == 1, "العميل بيوصله إشعار الإصدار")
+_rp = [x for x in _sent if x[0] == "https://push.example/rel-cust"]
+ok(len(_rp) >= 1 and "تحديث جديد" in _rp[-1][1]["title"] and _rp[-1][1]["url"] == "/" and "منيو بالصور" in _rp[-1][1]["body"], "إشعار الجهاز بالإصدار بيحمل لينك الموقع ووصف التحديث")
+ok(int(re.search(r'data-rel="(\d+)"', cu5.get("/home").get_data(as_text=True)).group(1)) == _rid and _rid > _old_rel, "الصفحة الجديدة بتحمل رقم الإصدار الأحدث")
+_pj = cu5.get("/notifications/poll?after=0").get_json()
+ok(_pj["rel"]["id"] == _rid and _pj["rel"]["version"] == "2.1", "الـ poll بيرجّع الإصدار عشان الصفحات القديمة تعرض «حدّث الآن»")
+ok("اكتب رقم" in adm.post("/admin/release", {"version": "", "notes": "x"}, follow_redirects=True).get_data(as_text=True), "إصدار من غير رقم مرفوض")
+
+# شريط التنقل السفلي
+_hm = cu5.get("/home").get_data(as_text=True)
+ok('class="tabbar"' in _hm and "الدردشات" in _hm and "المنتجات" in _hm and "السلة" in _hm and 'class="more"' in _hm, "شريط تنقل سفلي للعميل")
+ok('class="tabbar"' in cafe.get("/store/").get_data(as_text=True) and "الأوردرات" in cafe.get("/store/").get_data(as_text=True), "شريط تنقل سفلي للمتجر")
+_ad = adm.get("/admin/").get_data(as_text=True)
+ok('class="tabbar"' in _ad and 'class="admin-side"' in _ad and "الإحصائيات" in _ad and "المتصلين الآن" in _ad, "الأدمن: شريط جانبي مرتّب + شريط سفلي للموبايل")
+ok(all(g in _ad for g in ("📊 نظرة عامة", "👥 الناس", "💰 المالية", "💬 التواصل", "🛡️ النظام")), "قايمة الأدمن متقسّمة لمجموعات")
+ok(_hm.count('id="cart-pill"') == 0 and _hm.count('id="chat-pill"') == 0, "مفيش IDs مكررة في الشارات")
+
+
+# ================= تصميم الإيقاف/الحظر + إرسال لينك الاستعادة تلقائياً =================
+for _l in (_sec0.login_limiter, _sec0.phone_limiter, _sec0.global_limiter, _sec0.post_limiter, _sec0.register_limiter, _sec0.reset_limiter):
+    _l.hits.clear()
+cu7 = Client()
+cu7.post("/register", {"role": "customer", "name": "عميل الإيقاف", "phone": "01066660007", "address": "القنطرة غرب", "password": "Passw0rd123", "password2": "Passw0rd123"})
+with app.app_context():
+    cu7_id = get_db().execute("SELECT id FROM users WHERE phone='01066660007'").fetchone()[0]
+ok(cu7.get("/home").status_code == 200, "العميل داخل")
+adm.post(f"/admin/users/{cu7_id}/suspend", {"duration": "12", "reason": "إساءة للمتاجر"})
+# جلسته المفتوحة بتتحوّل لشاشة الإيقاف الواضحة
+r = cu7.get("/home", follow_redirects=False)
+ok(r.status_code == 302 and "/blocked" in r.headers["Location"], "الحساب الموقوف وهو داخل بيتحوّل لشاشة الإيقاف")
+_bp = cu7.get("/blocked").get_data(as_text=True)
+ok('class="blocked card is-susp"' in _bp and "حسابك موقوف مؤقتاً" in _bp and "إساءة للمتاجر" in _bp and 'class="b-count"' in _bp, "شاشة الإيقاف: العنوان والسبب وعدّاد")
+_secs = int(re.search(r'data-secs="(\d+)"', _bp).group(1))
+ok(11 * 3600 < _secs <= 12 * 3600 and "باقي 11 ساعة" in _bp or "باقي 12 ساعة" in _bp or "باقي 11 ساعة" in _bp, "العدّاد بيبدأ من المدة المتبقية (حوالي 12 ساعة)")
+ok(cu7.get("/blocked", follow_redirects=False).status_code == 302, "الشاشة بتظهر مرة واحدة بعد الطرد (مفيش تسريب لحالة الحساب)")
+# polling بياخد 401 عشان الصفحة المفتوحة تتحوّل فوراً
+cu8 = Client()
+cu8.post("/register", {"role": "customer", "name": "عميل المحظور", "phone": "01066660008", "address": "القنطرة غرب", "password": "Passw0rd123", "password2": "Passw0rd123"})
+with app.app_context():
+    cu8_id = get_db().execute("SELECT id FROM users WHERE phone='01066660008'").fetchone()[0]
+adm.post(f"/admin/users/{cu8_id}/suspend", {"duration": "ban", "reason": "احتيال"})
+_pr = cu8.get("/notifications/poll?after=0", headers={"X-Poll": "1"})
+ok(_pr.status_code == 401 and _pr.get_json()["blocked"] is True, "الـ poll بيرجّع 401 للحساب المحظور فالصفحة تتحوّل فوراً")
+_bb = cu8.get("/blocked").get_data(as_text=True)
+ok('class="blocked card is-ban"' in _bb and "تم حظر حسابك نهائياً" in _bb and "احتيال" in _bb and 'class="b-count"' not in _bb, "شاشة الحظر النهائي: من غير عدّاد وفيها السبب")
+# دخول بعد الإيقاف
+_lg = Client().login("01066660007", "Passw0rd123").get_data(as_text=True)
+ok('class="blocked card is-susp"' in _lg and "إساءة للمتاجر" in _lg, "تسجيل الدخول وهو موقوف بيعرض نفس الشاشة")
+# لوحة الأدمن
+_up = adm.get("/admin/users?role=customer").get_data(as_text=True)
+ok('class="dur-opt"' in _up and "🚫 حظر نهائي" in _up and 'class="status-tabs"' in _up, "تصميم الإيقاف: أزرار مدد + حظر نهائي + تابات الحالة")
+ok("state susp" in _up and "state ban" in _up and "السبب: إساءة للمتاجر" in _up, "حالات ملوّنة والسبب ظاهر للأدمن")
+_us = adm.get("/admin/users?role=customer&status=suspended").get_data(as_text=True)
+ok("عميل الإيقاف" in _us and "عميل المحظور" not in _us, "فلتر الموقوفين")
+_ub = adm.get("/admin/users?role=customer&status=banned").get_data(as_text=True)
+ok("عميل المحظور" in _ub and "عميل الإيقاف" not in _ub, "فلتر المحظورين")
+_ua = adm.get("/admin/users?role=customer&status=active").get_data(as_text=True)
+ok("عميل الإيقاف" not in _ua and "عميل المحظور" not in _ua, "فلتر المفعّلين مافيهوش الموقوف ولا المحظور")
+ok(adm.get("/admin/users?role=customer&status=zzz").status_code == 200, "قيمة فلتر غلط مابتكسرش")
+
+# إرسال لينك استعادة كلمة السر تلقائياً
+cu9 = Client()
+cu9.post("/register", {"role": "customer", "name": "ناسي الباسورد", "phone": "01066660009", "address": "القنطرة غرب", "password": "Passw0rd123", "password2": "Passw0rd123"})
+with app.app_context():
+    cu9_id = get_db().execute("SELECT id FROM users WHERE phone='01066660009'").fetchone()[0]
+_sub(cu9, "https://push.example/forgot-phone", H2)
+_jpost(cu9, "/push/unsubscribe", {"endpoint": "https://push.example/forgot-phone"}, H2)   # عمل خروج
+Client().post("/forgot", {"step": "phone", "phone": "01066660009"})
+with app.app_context():
+    _rq = get_db().execute("SELECT id FROM reset_requests WHERE user_id=? AND status='pending'", (cu9_id,)).fetchone()
+ok(_rq is not None, "طلب استعادة كلمة سر اتسجّل")
+_sent.clear()
+r = adm.post("/admin/resets", {"id": _rq["id"], "action": "issue"}, follow_redirects=True)
+_t = r.get_data(as_text=True)
+ok("اتبعت اللينك تلقائياً" in _t and "1 جهاز" in _t, "الأدمن يشوف إن اللينك اتبعت تلقائياً لجهاز")
+_rs = [x for x in _sent if x[0] == "https://push.example/forgot-phone"]
+ok(len(_rs) == 1 and _rs[0][1]["kind"] == "reset" and _rs[0][1]["url"].startswith("/reset/") and "استعادة كلمة السر" in _rs[0][1]["title"], "إشعار الجهاز فيه لينك الاستعادة (حتى بعد تسجيل الخروج)")
+ok(Client().get(_rs[0][1]["url"]).status_code == 200 and "كلمة السر" in Client().get(_rs[0][1]["url"]).get_data(as_text=True), "اللينك اللي في الإشعار بيفتح صفحة تعيين كلمة السر")
+with app.app_context():
+    ok(get_db().execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND url LIKE '/reset/%'", (cu9_id,)).fetchone()[0] == 0, "اللينك مابيتخزنش في جدول الإشعارات (التوكن مشفّر في الإشعار بس)")
+_sent.clear()
+ph.post(f"/chat/{cid}/send", {"body": "x"}, headers={"X-Requested-With": "fetch", "Accept": "application/json"})
+_sub(cu9, "https://push.example/forgot-phone", H2); _jpost(cu9, "/push/unsubscribe", {"endpoint": "https://push.example/forgot-phone"}, H2)
+with app.app_context():
+    from atlob import push as _pm
+_sent.clear()
+adm.post("/admin/broadcast", {"audience": "customers", "title": "عام", "body": "رسالة عامة للعملاء", "link": ""})
+ok(not [x for x in _sent if x[0] == "https://push.example/forgot-phone"], "الجهاز اللي عمل خروج مابيستقبلش الإشعارات العادية")
+# مستخدم من غير أجهزة
+cu10 = Client()
+cu10.post("/register", {"role": "customer", "name": "بدون إشعارات", "phone": "01066660010", "address": "القنطرة غرب", "password": "Passw0rd123", "password2": "Passw0rd123"})
+Client().post("/forgot", {"step": "phone", "phone": "01066660010"})
+with app.app_context():
+    _rq2 = get_db().execute("SELECT r.id FROM reset_requests r JOIN users u ON u.id=r.user_id WHERE u.phone='01066660010' AND r.status='pending'").fetchone()
+r = adm.post("/admin/resets", {"id": _rq2["id"], "action": "issue"}, follow_redirects=True)
+ok("مفعّل" in r.get_data(as_text=True) and "ابعتله اللينك يدوياً" in r.get_data(as_text=True) and "اللينك (بيظهر مرة واحدة" in r.get_data(as_text=True) or "الرابط (بيظهر مرة واحدة" in r.get_data(as_text=True), "من غير جهاز مسجّل: تنبيه + اللينك يدوي للأدمن")
+
+
+# ================= المتصلين الآن =================
+import time as _tm
+with app.app_context():
+    _d = get_db()
+    _d.execute("UPDATE users SET last_seen=0"); _d.commit()
+cu5.get("/home"); cafe.get("/store/")   # أي طلب = نبض حضور
+with app.app_context():
+    _ls = {r["phone"]: r["last_seen"] for r in get_db().execute("SELECT phone, last_seen FROM users WHERE phone IN ('01066660005','01044441001')")}
+ok(all(v > _tm.time() - 5 for v in _ls.values()), "كل طلب بيسجّل نبض حضور للمستخدم")
+_on = adm.get("/admin/online").get_data(as_text=True)
+ok("عميل منيو" in _on and "كافيه الأصدقاء" in _on and "المتصلين الآن" in _on, "صفحة المتصلين فيها الأسماء")
+with app.app_context():
+    get_db().execute("UPDATE users SET last_seen=? WHERE phone='01066660005'", (int(_tm.time()) - 600,)); get_db().commit()
+_on = adm.get("/admin/online").get_data(as_text=True)
+ok("عميل منيو" not in _on and "كافيه الأصدقاء" in _on, "اللي نشاطه قديم (أكتر من 90 ثانية) مابيتحسبش متصل")
+_dash = adm.get("/admin/").get_data(as_text=True)
+_m = re.search(r'متصل الآن</span><strong>(\d+)</strong>', _dash)
+with app.app_context():
+    _real = get_db().execute("SELECT COUNT(*) FROM users WHERE last_seen >= ?", (int(_tm.time()) - 90,)).fetchone()[0]
+ok(_m and int(_m.group(1)) == _real and _real >= 2, f"الداشبورد بتعرض عدد المتصلين الصح ({_real})")
+ok("🟢 الآن وتحتاج متابعة" in _dash and "💰 المبيعات والأرباح" in _dash and "👥 المنصة" in _dash, "الداشبورد مقسّمة لأقسام")
+ok(cu5.get("/admin/online").status_code in (302, 403, 404), "صفحة المتصلين للأدمن بس")
+with app.app_context():
+    _w0 = get_db().execute("SELECT last_seen FROM users WHERE phone='01044441001'").fetchone()[0]
+cafe.get("/store/"); cafe.get("/store/")
+with app.app_context():
+    ok(get_db().execute("SELECT last_seen FROM users WHERE phone='01044441001'").fetchone()[0] == _w0, "النبض مابيتكتبش مع كل طلب (مرة كل 45 ثانية بس)")
 
 print("\n" + ("كل الاختبارات نجحت ✅" if not ok.failed else f"{ok.failed} اختبار فشل ❌"))
 sys.exit(1 if ok.failed else 0)

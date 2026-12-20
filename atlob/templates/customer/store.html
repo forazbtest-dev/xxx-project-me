@@ -9,9 +9,13 @@
     <p class="muted">{{ store.store_type | type_ar(store.service_name) }} · {{ store.address }}</p>
     <p class="small">{{ ('🚚 توصيل ' ~ ((store.delivery_fee | money) if store.delivery_fee else 'مجاني') ~ ' · 🏃 أو استلام') if store.delivers else '🏃 استلام من المطعم فقط' }}</p>
     <p>{{ stars(store.avg_rating) }} <span class="muted">{{ '%.1f' % store.avg_rating }} ({{ store.rating_count }} تقييم)</span></p>
-    <a class="btn btn-sm" href="{{ url_for('shop.store_menu', store_id=store.id) }}">{{ '📋 شوف المنيو' if store.store_type == 'restaurant' else '📋 شوف كل المنتجات' }}</a>
+    <div class="actions">
+      <a class="btn btn-sm" href="{{ url_for('shop.store_menu', store_id=store.id) }}">{{ '📋 شوف المنيو' if store.store_type in ('restaurant', 'cafe') else '📋 شوف كل المنتجات' }}</a>
+      <form method="post" action="{{ url_for('chat.start', store_id=store.id) }}" data-nolive>{{ csrf_field() }}<button class="btn btn-ghost btn-sm" type="submit">{{ '💬 كمّل الدردشة' if chat else '💬 دردشة مع المتجر' }}</button></form>
+    </div>
   </div>
 </section>
+{% include 'customer/_menu_gallery.html' %}
 
 {% if offers %}
 <section><h2>🔥 العروض</h2><div class="grid">{% for o in offers %}{{ offer_card(o, current_path) }}{% endfor %}</div></section>

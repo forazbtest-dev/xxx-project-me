@@ -549,3 +549,109 @@ body.lb-open{overflow:hidden}
 .offer-edit summary::-webkit-details-marker{display:none}
 .offer-edit[open]{flex-basis:100%}
 .offer-edit .stack{display:grid;gap:8px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fbfaf6}
+
+/* ===== منيو بالصور ===== */
+.menu-gallery h2{margin-top:0}
+.mg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mg-item{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;cursor:zoom-in;display:flex;flex-direction:column}
+.mg-item img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#ece8dd}
+.mg-item figcaption{padding:6px 8px;font-size:.82rem;color:var(--muted);text-align:center}
+.mg-manage{margin-top:14px}.mg-manage .mg-item{padding:0}
+.mg-del{margin:0;align-self:end}
+@media(max-width:560px){.mg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lightbox .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;font-size:2rem;cursor:pointer}
+.lightbox .lb-nav:hover{background:rgba(255,255,255,.32)}
+.lightbox .lb-prev{inset-inline-start:10px}.lightbox .lb-next{inset-inline-end:10px}
+
+/* ===== شريط التنقل السفلي (موبايل): تنظيم + وصول بإبهام واحد ===== */
+.tabbar{display:none}
+@media(max-width:760px){
+  .nav.nav-desktop{display:none}                       /* العميل/المتجر: القايمة الرئيسية بتبقى في الشريط السفلي */
+  .bar{grid-template-areas:"brand user";padding-bottom:8px}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;z-index:40;background:var(--surface);
+          border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.06)}
+  .tabbar>a,.tabbar summary{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:relative;
+          min-height:52px;padding:4px 2px;color:var(--muted);font-size:.7rem;font-weight:600;text-decoration:none;border-radius:12px;list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar summary::-webkit-details-marker{display:none}
+  .tabbar .ti{font-size:1.35rem;line-height:1.2}
+  .tabbar a[aria-current=page],.tabbar details[open] summary{color:var(--primary-d);background:#e8f1ef}
+  .tabbar .pill{position:absolute;top:2px;inset-inline-end:calc(50% - 26px);min-width:18px;height:18px;line-height:18px;font-size:.68rem}
+  .tabbar .more{position:static}
+  .tabbar .more-menu{position:absolute;bottom:calc(100% + 8px);inset-inline-end:8px;min-width:190px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+          padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.18);display:grid;animation:pop .18s ease}
+  .tabbar .more-menu a{padding:12px 14px;border-radius:10px;color:var(--ink);font-size:.95rem}
+  .tabbar .more-menu a:active{background:var(--bg)}
+  main.has-tabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .foot{display:none}                                   /* مكانه بيتاخد من الشريط */
+  .chat-tools{bottom:calc(66px + env(safe-area-inset-bottom))}
+  .snd-unlock,.push-banner{bottom:calc(74px + env(safe-area-inset-bottom))}
+  .toasts{bottom:calc(78px + env(safe-area-inset-bottom))}
+  .chatroom{height:calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+}
+
+/* ===== شاشة الإيقاف/الحظر لصاحب الحساب ===== */
+.blocked{max-width:520px;margin:28px auto;text-align:center;padding:28px 22px;border-top:6px solid #e0a100}
+.blocked.is-ban{border-top-color:#c4453a}
+.blocked .b-icon{width:84px;height:84px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.6rem;background:#fff4d6}
+.blocked.is-ban .b-icon{background:#fde7e4}
+.blocked h1{margin:.2rem 0 .4rem}
+.b-box{display:grid;gap:4px;text-align:start;background:#faf8f2;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
+.b-label{font-size:.78rem;color:var(--muted);font-weight:700}
+.b-time strong{font-size:1.15rem}
+.b-count{display:inline-block;margin-top:4px;padding:3px 12px;border-radius:999px;background:#fff4d6;color:#8a5a00;font-weight:700;width:fit-content}
+.b-actions{justify-content:center;margin:16px 0 8px}
+.blocked.done .b-count{background:#e3f4ea;color:#1f7a4d}
+.blocked.done #b-login{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.05)}}
+
+/* ===== إدارة الإيقاف/الحظر (أدمن) ===== */
+.status-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.st-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;font-size:.92rem;text-decoration:none}
+.st-tab b{background:#eef0ee;border-radius:999px;padding:0 8px;font-size:.8rem}
+.st-tab.on{border-color:var(--primary);background:#e8f1ef;color:var(--primary-d)}
+.st-tab.st-suspended.on{border-color:#e0a100;background:#fff4d6;color:#8a5a00}
+.st-tab.st-banned.on{border-color:#c4453a;background:#fde7e4;color:#a02f25}
+.state{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:.85rem}
+.state.ok{background:#e3f4ea;color:#1f7a4d}.state.susp{background:#fff4d6;color:#8a5a00}.state.ban{background:#fde7e4;color:#a02f25}
+.state-reason{margin-top:4px;font-size:.8rem;color:var(--muted);max-width:240px}
+td.actions{align-items:flex-start}
+.susp{flex-basis:100%}
+.susp>summary{list-style:none;cursor:pointer;display:inline-block}
+.susp>summary::-webkit-details-marker{display:none}
+.susp[open]>summary{background:#fde7e4;border-color:#e8b4ae;color:#a02f25}
+.susp-panel{width:min(330px,100%);margin-top:8px;background:#fffdf8;border:1px solid #ecdcb4;border-radius:14px;padding:14px;display:grid;gap:10px;text-align:start;animation:pop .15s ease}
+.susp-head{display:grid;gap:2px}
+.dur{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.dur legend{font-weight:700;font-size:.85rem;margin-bottom:6px;padding:0}
+.dur-opt{margin:0;cursor:pointer;display:block}
+.dur-opt input{position:absolute;opacity:0;pointer-events:none}
+.dur-opt span{display:block;text-align:center;padding:10px 6px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;font-size:.9rem;background:#fff;transition:all .12s}
+.dur-opt input:checked+span{border-color:#e0a100;background:#fff4d6;color:#8a5a00;box-shadow:0 0 0 2px rgba(224,161,0,.2)}
+.dur-opt.ban{grid-column:1/-1}
+.dur-opt.ban input:checked+span{border-color:#c4453a;background:#fde7e4;color:#a02f25;box-shadow:0 0 0 2px rgba(196,69,58,.2)}
+.dur-opt input:focus-visible+span{outline:3px solid var(--primary);outline-offset:2px}
+.susp-actions{display:flex;justify-content:flex-end}
+@media(max-width:760px){.susp-panel{width:100%}}
+
+/* ===== لوحة الأدمن: شريط جانبي مرتّب + تابات سفلية على الموبايل ===== */
+.apill{display:inline-block;min-width:20px;padding:0 6px;margin-inline-start:6px;border-radius:999px;background:#c4453a;color:#fff;font-size:.72rem;line-height:20px;text-align:center;font-weight:700}
+.apill.live{background:#1f9d66}
+.admin-shell{display:block}
+.admin-side{display:none}
+.as-group{margin-bottom:12px}
+.as-group h3{margin:0 0 4px;padding:0 10px;font-size:.78rem;color:var(--muted);font-weight:700}
+.as-group a{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:.93rem}
+.as-group a:hover{background:#eef3f2}
+.as-group a[aria-current=page]{background:#e3f0ee;color:var(--primary-d);font-weight:700}
+@media(min-width:1000px){
+  .admin-shell{display:grid;grid-template-columns:238px minmax(0,1fr);gap:22px;align-items:start}
+  .admin-side{display:block;position:sticky;top:78px;max-height:calc(100dvh - 96px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 8px;scrollbar-width:thin}
+  .admin-shell>main{min-width:0;padding-inline:0}
+}
+.admin-more{max-height:70dvh;overflow:auto;min-width:230px}
+.admin-more .as-group a{padding:10px 12px}
+.sec-h{font-size:1.02rem;margin:1.2rem 0 .5rem;color:var(--primary-d)}
+.live-card{border-color:#bfe5d2;background:#f3fbf7}
+.live-card strong{color:#1f9d66}
+.dot-live{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1f9d66;margin-inline-end:4px;box-shadow:0 0 0 0 rgba(31,157,102,.5);animation:livepulse 1.8s infinite}
+@keyframes livepulse{70%{box-shadow:0 0 0 8px rgba(31,157,102,0)}100%{box-shadow:0 0 0 0 rgba(31,157,102,0)}}

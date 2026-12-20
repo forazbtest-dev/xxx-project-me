@@ -243,7 +243,40 @@ CREATE TABLE IF NOT EXISTS push_subs (
   p256dh TEXT NOT NULL,
   auth TEXT NOT NULL,
   ua TEXT NOT NULL DEFAULT '',
+  logged_out INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   last_ok TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id);
+
+-- رسائل الأدمن لكل المستخدمين (سجل بالمُرسَل)
+CREATE TABLE IF NOT EXISTS broadcasts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  url TEXT NOT NULL DEFAULT '',
+  recipients INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now'))
+);
+
+-- منيو المتجر بالصور (صفحات المنيو اللي بيرفعها المتجر وبتتعرض في صفحته)
+CREATE TABLE IF NOT EXISTS menu_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  store_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  image TEXT NOT NULL,
+  caption TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_menu_images_store ON menu_images(store_id, id);
+
+-- إصدارات الموقع: لما الأدمن يعلن عن تحديث جديد المستخدمين بيوصلهم إشعار بلينك الموقع ولوحة تحديث
+CREATE TABLE IF NOT EXISTS releases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  version TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  admin_id INTEGER NOT NULL REFERENCES users(id),
+  recipients INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now'))
+);

@@ -6,7 +6,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import cache
 from .. import security as sec
 from .. import wallet
-from ..config import CHAT_STORE_TYPES, MAX_DELIVERY_FEE, MAX_PRICE, MAX_WITHDRAW, MIN_WITHDRAW
+from ..config import CHAT_STORE_TYPES, MAX_DELIVERY_FEE, OWNER_NATIONAL_ID, MAX_PRICE, MAX_WITHDRAW, MIN_WITHDRAW
 from ..db import get_db, tx
 from ..notify import notify, notify_admins
 from ..uploads import UploadError, delete_image, save_image
@@ -29,6 +29,86 @@ def dashboard():
     }
     stats["unread_chats"] = db.execute("SELECT COUNT(*) FROM chats WHERE store_id=? AND last_msg_id > store_read", (sid,)).fetchone()[0]
     return render_template("store/dashboard.html", stats=stats)
+
+
+MAX_MENU_IMAGES = 12
+
+
+@bp.route("/menu-images", methods=["GET", "POST"])
+@store_only
+def menu_images():
+    """منيو بالصور: المتجر (أي نوع) بيرفع صفحات منيوه وبتتعرض للعملاء في صفحته."""
+    db = get_db()
+    uid = g.user["id"]
+    if request.method == "POST":
+        files = [f for f in request.files.getlist("images") if f and f.filename][:MAX_MENU_IMAGES]
+        have = db.execute("SELECT COUNT(*) FROM menu_images WHERE store_id=?", (uid,)).fetchone()[0]
+        caption = clean_text(request.form.get("caption"), 60)
+        if not files:
+            flash("اختار صورة منيو واحدة على الأقل.", "error")
+        elif have + len(files) > MAX_MENU_IMAGES:
+            flash(f"أقصى عدد صور للمنيو {MAX_MENU_IMAGES} (عندك {have}). امسح صور قديمة الأول.", "error")
+        elif sec.action_limiter.blocked(("menu-up", uid)):
+            flash("استنى شوية وحاول تاني.", "error")
+        else:
+            sec.action_limiter.hit(("menu-up", uid))
+            saved, errors = [], 0
+            for f in files:
+                try:
+                    name, _ = save_image(f, "menus", 1600, 78)
+                    saved.append(name)
+                except UploadError:
+                    errors += 1
+            if saved:
+                try:
+                    with tx(db):
+                        db.executemany("INSERT INTO menu_images (store_id, image, caption) VALUES (?,?,?)", [(uid, n, caption) for n in saved])
+                except Exception:
+                    for n in saved:
+                        delete_image("menus", n)
+                    raise
+            cache.bump("stores")
+            if saved:
+                flash(f"تم رفع {len(saved)} صورة للمنيو ✓" + (f" (وفيه {errors} صورة مرفوضة)" if errors else ""), "ok")
+            else:
+                flash("الصور دي مش صالحة (المسموح JPG / PNG / WEBP لحد 6 ميجا).", "error")
+        return redirect(url_for("store.menu_images"))
+    rows = db.execute("SELECT * FROM menu_images WHERE store_id=? ORDER BY id", (uid,)).fetchall()
+    return render_template("store/menu_images.html", rows=rows, max_images=MAX_MENU_IMAGES)
+
+
+@bp.route("/menu-images/<int:mid>/delete", methods=["POST"])
+@store_only
+def delete_menu_image(mid):
+    db = get_db()
+    with tx(db):
+        row = db.execute("SELECT image FROM menu_images WHERE id=? AND store_id=?", (mid, g.user["id"])).fetchone()
+        if not row:
+            abort(404)
+        db.execute("DELETE FROM menu_images WHERE id=?", (mid,))
+    delete_image("menus", row["image"])
+    cache.bump("stores")
+    flash("تم حذف صورة المنيو.", "ok")
+    return redirect(url_for("store.menu_images"))
+
+
+@bp.route("/terms", methods=["GET", "POST"])
+@store_only
+def accept_terms():
+    """موافقة المتجر على الإقرار والالتزام (إلزامية لكل المتاجر)."""
+    if g.user["terms_at"]:
+        return redirect(url_for("store.dashboard"))
+    if request.method == "POST":
+        if request.form.get("agree") != "1":
+            flash("لازم توافق على الإقرار عشان تكمّل.", "error")
+        else:
+            db = get_db()
+            with tx(db):
+                db.execute("UPDATE users SET terms_at=? WHERE id=? AND role='store'", (now_str(), g.user["id"]))
+                sec.audit("terms_accept", g.user["name"])
+            flash("تم تسجيل موافقتك على الإقرار ✓", "ok")
+            return redirect(url_for("store.dashboard"))
+    return render_template("store/terms.html", national_id=OWNER_NATIONAL_ID)
 
 
 @bp.route("/delivery", methods=["POST"])

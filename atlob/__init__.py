@@ -5,10 +5,11 @@ from flask import Flask, g, redirect, render_template, request, send_from_direct
 
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import images, security, utils
+from . import assets, images, security, utils
 from . import push
-from .config import CHAT_STORE_TYPES, CUSTOMER_FEE_PCT, STORE_FEE_PCT, make_config
-from .db import close_db, init_db
+from .config import CHAT_STORE_TYPES, ONLINE_SECONDS, SUSPEND_HOURS, CUSTOMER_FEE_PCT, STORE_FEE_PCT, make_config
+from .db import close_db, get_db, init_db
+from .notify import latest_release
 
 
 def create_app(overrides=None):
@@ -22,7 +23,10 @@ def create_app(overrides=None):
 
     app.teardown_appcontext(close_db)
     app.before_request(security.rate_limit_all)
+    app.before_request(security.sweep_suspensions)
     app.before_request(security.load_user)
+    app.before_request(security.redirect_blocked)
+    app.before_request(security.require_terms)   # أي متجر لسه ماوافقش على الإقرار لازم يوافق الأول
     app.before_request(security.check_origin)
     app.before_request(security.check_csrf)
     app.after_request(security.add_security_headers)
@@ -47,6 +51,7 @@ def create_app(overrides=None):
     app.jinja_env.globals["img_attrs"] = images.attrs
     app.jinja_env.globals["img_url"] = images.url_for_width
     app.jinja_env.globals["zoom"] = images.zoom_attrs
+    app.jinja_env.globals["asset"] = lambda rel: assets.asset(app.static_folder, rel)
     app.jinja_env.globals["img_profile"] = images.profile_for_request  # src/srcset حسب الجهاز (أندرويد أصغر، آيفون أوضح)
     app.jinja_env.filters["money"] = utils.fmt_money
     app.jinja_env.filters["status_ar"] = lambda s: utils.STATUS_AR.get(s, s)
@@ -55,12 +60,14 @@ def create_app(overrides=None):
     app.jinja_env.filters["type_ar"] = lambda t, svc=None: utils.store_label(t, svc)
     app.jinja_env.filters["pay_ar"] = lambda s: utils.PAYMENT_MAP.get(s, s)
     app.jinja_env.filters["dt"] = lambda s: utils.to_cairo(s).strftime("%Y-%m-%d %H:%M") if s else ""
+    app.jinja_env.filters["remain"] = utils.remain_text
     app.jinja_env.filters["hm"] = lambda s: utils.to_cairo(s).strftime("%H:%M") if s else ""
     app.jinja_env.filters["d"] = lambda s: utils.to_cairo(s).strftime("%Y-%m-%d") if s else ""
 
     @app.context_processor
     def inject():
         unread = last_notif = chat_unread = 0
+        admin_counts = {}
         if g.get("user") is not None:
             from .db import get_db
             row = get_db().execute("""SELECT
@@ -70,8 +77,20 @@ def create_app(overrides=None):
                         WHEN 'store' THEN (SELECT COUNT(*) FROM chats WHERE store_id = :u AND last_msg_id > store_read) ELSE 0 END""",
                 {"u": g.user["id"], "r": g.user["role"]}).fetchone()
             unread, last_notif, chat_unread = row[0], row[1], row[2]
+            if g.user["role"] == "admin":
+                a = get_db().execute("""SELECT
+                    (SELECT COUNT(*) FROM users WHERE role='store' AND approval='pending'),
+                    (SELECT COUNT(*) FROM topups WHERE status='pending'),
+                    (SELECT COUNT(*) FROM withdrawals WHERE status='pending'),
+                    (SELECT COUNT(*) FROM complaints WHERE status='open'),
+                    (SELECT COUNT(*) FROM reset_requests WHERE status='pending'),
+                    (SELECT COUNT(*) FROM users WHERE last_seen >= ?)""", (int(__import__("time").time()) - ONLINE_SECONDS,)).fetchone()
+                admin_counts = dict(zip(("stores", "topups", "withdrawals", "complaints", "resets", "online"), a))
         return {
             "unread": unread, "last_notif": last_notif, "chat_unread": chat_unread,
+            "SUSPEND_HOURS": SUSPEND_HOURS,
+            "admin_counts": admin_counts,
+            "REL": latest_release(get_db()) if g.get("user") is not None else {"id": 0},
             "TYPE_ICONS": {"restaurant": "🍴", "cafe": "☕", "pharmacy": "💊", "market": "🛒", "other": "🏪"},
             "csrf_field": security.csrf_field,
             "csrf_token": security.csrf_token,

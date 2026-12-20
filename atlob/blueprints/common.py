@@ -47,6 +47,11 @@ def product_image(name):
     return _serve_image("products", name)
 
 
+@bp.route("/media/menus/<name>")
+def menu_image(name):
+    return _serve_image("menus", name)
+
+
 @bp.route("/media/stores/<name>")
 def store_image(name):
     return _serve_image("stores", name)
@@ -171,7 +176,8 @@ def notif_poll():
     if g.user["role"] in ("customer", "store"):
         col, rd = ("customer_id", "customer_read") if g.user["role"] == "customer" else ("store_id", "store_read")
         chats = db.execute(f"SELECT COUNT(*) FROM chats WHERE {col}=? AND last_msg_id > {rd}", (g.user["id"],)).fetchone()[0]
-    return jsonify(unread=unread, chats=chats, items=[dict(r) for r in items])
+    from ..notify import latest_release
+    return jsonify(unread=unread, chats=chats, items=[dict(r) for r in items], rel=latest_release(db))
 
 
 @bp.route("/notifications/<int:nid>/open", methods=["POST"])

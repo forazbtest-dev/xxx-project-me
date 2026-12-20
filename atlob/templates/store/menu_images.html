@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}منيو بالصور{% endblock %}
+{% block content %}
+<h1>📋 منيو متجرك بالصور</h1>
+<p class="muted">ارفع صور المنيو بتاعك (صفحات المنيو، الأسعار، الخدمات). بتظهر للعملاء في صفحة متجرك ويقدروا يكبّروها. تقدر ترفع لحد {{ max_images }} صورة.</p>
+<section class="card">
+  <form method="post" enctype="multipart/form-data" data-nolive>
+    {{ csrf_field() }}
+    <label>صور المنيو (تقدر تختار أكتر من صورة)
+      <input type="file" name="images" accept="image/png,image/jpeg,image/webp" multiple required>
+    </label>
+    <label>وصف قصير (اختياري) <input name="caption" maxlength="60" placeholder="مثال: المشويات / المشروبات / قائمة الأسعار"></label>
+    <button class="btn" type="submit">⬆ رفع</button>
+    <span class="small muted">مرفوع {{ rows | length }} من {{ max_images }}</span>
+  </form>
+</section>
+<section class="mg-grid mg-manage">
+  {% for m in rows %}
+  <figure class="card mg-item" {{ zoom('menus', m.image, m.caption or ('صفحة ' ~ loop.index), 1080, 'mine') }}>
+    <img {{ img_attrs('menus', m.image) }} alt="{{ m.caption or 'صفحة منيو' }}" width="240" height="320" loading="lazy" decoding="async">
+    <figcaption>{{ m.caption or ('صفحة ' ~ loop.index) }}</figcaption>
+  </figure>
+  <form method="post" action="{{ url_for('store.delete_menu_image', mid=m.id) }}" data-confirm="تمسح صورة المنيو دي؟" class="mg-del">{{ csrf_field() }}<button class="btn btn-danger btn-sm" type="submit">🗑 مسح صفحة {{ loop.index }}</button></form>
+  {% else %}<p class="muted">لسه ما رفعتش منيو بالصور.</p>{% endfor %}
+</section>
+{% endblock %}
