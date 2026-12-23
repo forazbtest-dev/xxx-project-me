@@ -985,7 +985,7 @@ r = admin3.post("/admin/broadcast", {"audience": "all", "title": "ab", "body": "
 ok("اكتب عنوان" in r.get_data(as_text=True), "عنوان/نص قصير مرفوض")
 _sent.clear()
 r = admin3.post("/admin/broadcast", {"audience": "customers", "title": "عرض النهاردة", "body": "خصم 20% على كل المطاعم لحد آخر اليوم", "link": "/"}, follow_redirects=True)
-ok(f"تم إرسال الرسالة لـ {_cust_n} مستخدم" in r.get_data(as_text=True), "رسالة للعملاء: العدد صح")
+ok(f"وصلت الرسالة لـ {_cust_n} مستخدم" in r.get_data(as_text=True), "رسالة للعملاء: العدد صح")
 with app.app_context():
     _d = get_db()
     _n1 = {r["id"]: _d.execute("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='broadcast'", (r["id"],)).fetchone()[0]
@@ -1000,7 +1000,7 @@ ok(len(_pc) == 1 and _pc[0][1]["title"] == "📢 عرض النهاردة" and "�
 ok(not [x for x in _sent if x[0] == "https://push.example/b-store"], "إشعار الجهاز مابيروحش للمتاجر")
 ok("cu2" or True, "")
 _h = admin3.get("/admin/broadcast").get_data(as_text=True)
-ok("عرض النهاردة" in _h and f"وصلت لـ {_cust_n} مستخدم" in _h, "سجل الرسائل المُرسلة")
+ok("عرض النهاردة" in _h and f"<strong>{_cust_n}</strong> وصلت داخل الموقع" in _h, "سجل الرسائل المُرسلة بعدد اللي وصلتلهم")
 # إشعار داخل الموقع بيظهر للعميل
 ok("عرض النهاردة" in cu2.get("/notifications").get_data(as_text=True), "الإشعار ظاهر في صفحة إشعارات العميل")
 # فئة الصيدليات
@@ -1190,7 +1190,7 @@ _hm = cu5.get("/home").get_data(as_text=True)
 ok('class="tabbar"' in _hm and "الدردشات" in _hm and "المنتجات" in _hm and "السلة" in _hm and 'class="more"' in _hm, "شريط تنقل سفلي للعميل")
 ok('class="tabbar"' in cafe.get("/store/").get_data(as_text=True) and "الأوردرات" in cafe.get("/store/").get_data(as_text=True), "شريط تنقل سفلي للمتجر")
 _ad = adm.get("/admin/").get_data(as_text=True)
-ok('class="tabbar"' in _ad and 'class="admin-side"' in _ad and "الإحصائيات" in _ad and "المتصلين الآن" in _ad, "الأدمن: شريط جانبي مرتّب + شريط سفلي للموبايل")
+ok('class="tabbar admin-tabs"' in _ad and 'class="admin-side"' in _ad and "الإحصائيات" in _ad and "المتصلين الآن" in _ad, "الأدمن: شريط جانبي مرتّب + شريط سفلي للموبايل")
 ok(all(g in _ad for g in ("📊 نظرة عامة", "👥 الناس", "💰 المالية", "💬 التواصل", "🛡️ النظام")), "قايمة الأدمن متقسّمة لمجموعات")
 ok(_hm.count('id="cart-pill"') == 0 and _hm.count('id="chat-pill"') == 0, "مفيش IDs مكررة في الشارات")
 

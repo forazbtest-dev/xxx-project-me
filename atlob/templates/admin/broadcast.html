@@ -29,14 +29,21 @@
     </form>
   </section>
   <section>
-    <h2>آخر الرسائل المُرسلة</h2>
+    <h2>آخر الرسائل المُرسلة <small class="muted">(إحصائيات الوصول بتتحدّث تلقائياً)</small></h2>
+    <div data-region="bc-history">
     {% for b in history %}
     <article class="card">
       <div class="between"><strong>{{ b.title }}</strong><span class="tag-inline">{{ audiences[b.audience][0] if b.audience in audiences else ('حساب محدد: ' ~ b.audience[4:] if b.audience.startswith('one:') else b.audience) }}</span></div>
       <p>{{ b.body }}</p>
-      <p class="small muted">{{ b.created_at | dt }} · وصلت لـ {{ b.recipients }} مستخدم · بواسطة {{ b.admin_name }}</p>
+      <div class="reach" aria-label="إحصائيات الوصول">
+        <span class="rc"><strong>{{ b.recipients }}</strong> وصلت داخل الموقع</span>
+        <span class="rc"><strong>{{ b.push_ok }}</strong> جهاز استلم إشعار الجهاز <small class="muted">({{ b.push_users }} مستخدم مفعّل الإشعارات{{ ('، ' ~ b.push_fail ~ ' فشل') if b.push_fail else '' }})</small></span>
+        <span class="rc"><strong>{{ b.opened }}</strong> فتحوها <small class="muted">({{ ((b.opened * 100 / b.recipients) | round | int) if b.recipients else 0 }}%)</small></span>
+      </div>
+      <p class="small muted">{{ b.created_at | dt }} · بواسطة {{ b.admin_name }}</p>
     </article>
     {% else %}<p class="muted">لسه ما بعتّش أي رسالة.</p>{% endfor %}
+    </div>
   </section>
 </div>
 {% endblock %}

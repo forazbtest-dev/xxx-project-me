@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}أمان حسابي{% endblock %}
+{% block content %}
+<h1>🔐 أمان حسابي</h1>
+<section class="card">
+  <h2>هذا الجهاز</h2>
+  {% if remembered %}
+    <p>✅ الجهاز ده محفوظ: مش هتحتاج تسجّل دخول كل مرة. الجلسة بتتجدد مع كل استخدام{% if days_left is not none %} (متبقي على الأقل {{ days_left }} يوم لو ماستخدمتش الموقع){% endif %}.</p>
+  {% else %}
+    <p>الجلسة دي مؤقتة وبتتقفل بقفل المتصفح أو بعد فترة خمول. اختار «تذكرني على هذا الجهاز» عند الدخول لو عايزه يفضل مسجّل.</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf_field() }}<button class="btn btn-ghost" type="submit">تسجيل الخروج من هذا الجهاز</button></form>
+</section>
+<section class="card">
+  <h2>كل أجهزتي</h2>
+  <p class="muted">لو ضاع منك جهاز أو حسيت إن حد دخل على حسابك، اقفل الجلسة على كل الأجهزة (بما فيها دي) وسجّل دخول من جديد.</p>
+  <form method="post" action="{{ url_for('auth.logout_all') }}" data-confirm="هتخرج من كل الأجهزة. متأكد؟">{{ csrf_field() }}<button class="btn btn-danger" type="submit">🚪 تسجيل الخروج من كل الأجهزة</button></form>
+</section>
+{% endblock %}

@@ -19,6 +19,11 @@ OWNER_NATIONAL_ID = "30608281601736"   # الرقم القومي لصاحب ال
 ADMIN_IDLE_SECONDS = 30 * 60
 USER_IDLE_SECONDS = 2 * 60 * 60
 SESSION_MAX_SECONDS = 12 * 60 * 60
+# «تذكرني على هذا الجهاز»: الجلسة بتفضل لحد ما المستخدم يفضل بعيد المدة دي (بتتجدد مع كل استخدام)، أو توصل للحد الأقصى
+REMEMBER_IDLE_USER = 60 * 24 * 60 * 60        # عميل/متجر: 60 يوم من آخر استخدام
+REMEMBER_MAX_USER = 180 * 24 * 60 * 60        # وبحد أقصى 180 يوم (بعدها دخول جديد)
+REMEMBER_IDLE_ADMIN = 12 * 60 * 60            # الأدمن أشد: 12 ساعة خمول
+REMEMBER_MAX_ADMIN = 7 * 24 * 60 * 60         # وبحد أقصى 7 أيام
 
 
 def _secret_key() -> str:
@@ -50,7 +55,7 @@ def make_config(overrides=None) -> dict:
         "SESSION_COOKIE_SECURE": secure,
         # __Host- يمنع أي نطاق فرعي من زرع/استبدال الكوكي (بيتطلب HTTPS)
         "SESSION_COOKIE_NAME": "__Host-atlob" if secure else "atlob_session",
-        "PERMANENT_SESSION_LIFETIME": 60 * 60 * 12,
+        "PERMANENT_SESSION_LIFETIME": REMEMBER_MAX_USER,   # عمر الكوكي للجهاز المحفوظ؛ الفحص الفعلي من السيرفر (خمول + حد أقصى + نسخة الجلسة)
         "SESSION_REFRESH_EACH_REQUEST": False,
         "BEHIND_PROXY": os.environ.get("ATLOB_BEHIND_PROXY", "0") == "1",
         "BASE_URL": os.environ.get("ATLOB_BASE_URL", "").rstrip("/"),

@@ -267,23 +267,29 @@ def broadcast():
             n = 1 if aud == "one" else counts[aud]
             label = f"one:{norm_phone(request.form.get('phone'))}" if aud == "one" else aud
             with tx(db):
-                db.execute(f"""INSERT INTO notifications (user_id, kind, title, body, url)
-                               SELECT id, 'broadcast', ?, ?, ? FROM users WHERE {_LIVE} AND {cond}""", (title, body, link))
+                cur = db.execute("INSERT INTO broadcasts (admin_id, title, body, audience, url, recipients) VALUES (?,?,?,?,?,?)",
+                                 (g.user["id"], title, body, label, link, n))
+                bid = cur.lastrowid
+                db.execute(f"""INSERT INTO notifications (user_id, kind, title, body, url, ref)
+                               SELECT id, 'broadcast', ?, ?, ?, ? FROM users WHERE {_LIVE} AND {cond}""", (title, body, link, bid))
                 db.execute(f"""DELETE FROM notifications WHERE id IN (
                                  SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY id DESC) rn
                                                  FROM notifications WHERE user_id IN (SELECT id FROM users WHERE {_LIVE} AND {cond}))
                                  WHERE rn > 100)""")
-                cur = db.execute("INSERT INTO broadcasts (admin_id, title, body, audience, url, recipients) VALUES (?,?,?,?,?,?)",
-                                 (g.user["id"], title, body, label, link, n))
-                bid = cur.lastrowid
-                payload = push_mod.build_payload("📢 " + title, body, link or "/", "broadcast", f"broadcast-{bid}")
-                for r in db.execute(f"SELECT DISTINCT user_id FROM push_subs WHERE user_id IN (SELECT id FROM users WHERE {_LIVE} AND {cond})").fetchall():
+                payload = push_mod.build_payload("📢 " + title, body, link or "/", "broadcast", f"broadcast-{bid}", stat=("broadcasts", bid))
+                targets = db.execute(f"SELECT DISTINCT user_id FROM push_subs WHERE logged_out=0 AND user_id IN (SELECT id FROM users WHERE {_LIVE} AND {cond})").fetchall()
+                db.execute("UPDATE broadcasts SET push_users=? WHERE id=?", (len(targets), bid))
+                for r in targets:
                     push_mod.queue(r["user_id"], None, payload)   # إشعار الجهاز بيتبعت بعد الحفظ في خيوط خلفية
                 sec.audit("broadcast", f"id={bid} aud={label} n={n}")
-            flash(f"تم إرسال الرسالة لـ {target['name']} ✓" if aud == "one" else f"تم إرسال الرسالة لـ {n} مستخدم ✓", "ok")
+            pu = _scalar(db, "SELECT push_users FROM broadcasts WHERE id=?", (bid,)) if False else len(targets)
+            msg = f"تم إرسال الرسالة لـ {target['name']}" if aud == "one" else f"وصلت الرسالة لـ {n} مستخدم داخل الموقع"
+            msg += f" · إشعار على الجهاز لـ {pu} منهم (الباقي {n - pu} هيشوفها أول ما يفتحوا الموقع). تفاصيل الوصول بتتحدّث تحت."
+            flash(msg + " ✓", "ok")
             return redirect(url_for("admin.broadcast"))
-    history = db.execute("""SELECT b.*, u.name AS admin_name FROM broadcasts b JOIN users u ON u.id=b.admin_id
-                            ORDER BY b.id DESC LIMIT 20""").fetchall()
+    history = db.execute("""SELECT b.*, u.name AS admin_name,
+                              (SELECT COUNT(*) FROM notifications n WHERE n.kind='broadcast' AND n.ref=b.id AND n.is_read=1) AS opened
+                            FROM broadcasts b JOIN users u ON u.id=b.admin_id ORDER BY b.id DESC LIMIT 20""").fetchall()
     return render_template("admin/broadcast.html", audiences=AUDIENCES, links=BROADCAST_LINKS, counts=counts, history=history,
                            form=request.form if request.method == "POST" else {})
 
@@ -310,18 +316,22 @@ def release():
                 rid = cur.lastrowid
                 if send:
                     title, body = f"🆕 تحديث جديد لاطلب القنطرة ({version})", notes or "اضغط للدخول والاستفادة من التحسينات الجديدة."
-                    db.execute(f"""INSERT INTO notifications (user_id, kind, title, body, url)
-                                   SELECT id, 'release', ?, ?, '/' FROM users WHERE {_LIVE}""", (title, body))
+                    db.execute(f"""INSERT INTO notifications (user_id, kind, title, body, url, ref)
+                                   SELECT id, 'release', ?, ?, '/', ? FROM users WHERE {_LIVE}""", (title, body, rid))
                     n = _scalar(db, f"SELECT COUNT(*) FROM users WHERE {_LIVE}")
-                    payload = push_mod.build_payload(title, body, "/", "release", f"release-{rid}")
-                    for r in db.execute(f"SELECT DISTINCT user_id FROM push_subs WHERE user_id IN (SELECT id FROM users WHERE {_LIVE})").fetchall():
+                    payload = push_mod.build_payload(title, body, "/", "release", f"release-{rid}", stat=("releases", rid))
+                    targets = db.execute(f"SELECT DISTINCT user_id FROM push_subs WHERE logged_out=0 AND user_id IN (SELECT id FROM users WHERE {_LIVE})").fetchall()
+                    db.execute("UPDATE releases SET push_users=? WHERE id=?", (len(targets), rid))
+                    for r in targets:
                         push_mod.queue(r["user_id"], None, payload)
                 db.execute("UPDATE releases SET recipients=? WHERE id=?", (n, rid))
                 sec.audit("release", f"v={version} n={n}")
             cache.bump("release")
             flash(f"تم إعلان الإصدار {version}" + (f" وإرسال إشعار لـ {n} مستخدم ✓" if send else " (من غير إشعار)"), "ok")
             return redirect(url_for("admin.release"))
-    history = db.execute("SELECT r.*, u.name AS admin_name FROM releases r JOIN users u ON u.id=r.admin_id ORDER BY r.id DESC LIMIT 15").fetchall()
+    history = db.execute("""SELECT r.*, u.name AS admin_name,
+                              (SELECT COUNT(*) FROM notifications n WHERE n.kind='release' AND n.ref=r.id AND n.is_read=1) AS opened
+                            FROM releases r JOIN users u ON u.id=r.admin_id ORDER BY r.id DESC LIMIT 15""").fetchall()
     return render_template("admin/release.html", history=history)
 
 
@@ -442,6 +452,20 @@ def suspend_user(uid):
         sec.audit("user_ban" if not hours else "user_suspend", f"user={uid} h={hours or 'perm'} {reason}")
     cache.bump("catalog", "stores")
     flash("تم حظر الحساب نهائياً." if not hours else f"تم إيقاف الحساب {hours} ساعة.", "ok")
+    return _back(url_for("admin.users"))
+
+
+@bp.route("/users/<int:uid>/force-logout", methods=["POST"])
+@admin_only
+def force_logout(uid):
+    """بيقفل كل جلسات المستخدم على كل أجهزته فوراً (حساب مشتبه فيه أو جهاز ضاع)."""
+    db = get_db()
+    with tx(db):
+        cur = db.execute("UPDATE users SET sess_ver = sess_ver + 1 WHERE id=? AND role!='admin'", (uid,))
+        if cur.rowcount != 1:
+            abort(404)
+        sec.audit("force_logout", f"user={uid}")
+    flash("تم إخراج المستخدم من كل أجهزته.", "ok")
     return _back(url_for("admin.users"))
 
 

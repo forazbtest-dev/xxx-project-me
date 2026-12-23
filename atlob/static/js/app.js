@@ -3,6 +3,8 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+  var pageInits = [];   // حاجات خاصة بمحتوى الصفحة: بتشتغل أول مرة وبعد كل تنقّل
+  function onPage(fn) { pageInits.push(fn); fn(); }
   document.documentElement.classList.add('js');
 
   // ---------- ظهور الصور بنعومة (وبدون ما تتحجب لو JS فشل) ----------
@@ -57,6 +59,7 @@
       if (!heads.length) return;
       $$('tbody tr', t).forEach(function (tr) {
         Array.prototype.forEach.call(tr.children, function (td, i) {
+          if (td.colSpan > 1) { td.removeAttribute('data-label'); return; }   // صف «مفيش بيانات» من غير عنوان
           if (heads[i] && td.getAttribute('data-label') !== heads[i]) td.setAttribute('data-label', heads[i]);
         });
       });
@@ -65,16 +68,20 @@
   labelTables();
 
   // ---------- القائمة: تمييز الصفحة الحالية وتمرير القائمة لها على الشاشات الصغيرة ----------
-  (function () {
+  document.addEventListener('click', function (e) {   // قفل قايمة «المزيد» لما تضغط برّا
+    $$('.tabbar .more[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+  });
+  onPage(function markActive() {
+    $$('.tabbar a, .admin-side a, .nav a').forEach(function (a) { a.removeAttribute('aria-current'); });
+    $$('.tabbar .more[open]').forEach(function (d) { d.removeAttribute('open'); });
     $$('.tabbar a, .admin-side a').forEach(function (a) { if (a.pathname === location.pathname) a.setAttribute('aria-current', 'page'); });
-    var more = $('.tabbar .more'); if (more) document.addEventListener('click', function (e) { if (!more.contains(e.target)) more.removeAttribute('open'); });
     var nav = $('.nav'); if (!nav) return;
     var cur = $$('a', nav).filter(function (a) { return a.pathname === location.pathname; })[0];
     if (cur) {
       cur.setAttribute('aria-current', 'page');
       if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
     }
-  })();
+  });
 
   // ---------- إشعارات صغيرة (toast) ----------
   function toast(msg, kind) {
@@ -108,7 +115,7 @@
   function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
 
   // ---------- اقتراحات بحث فورية من أول حرف (مع مهلة قصيرة وإلغاء الطلبات القديمة) ----------
-  (function searchAutocomplete() {
+  onPage(function searchAutocomplete() {
     var input = $('#site-search'), box = $('#search-suggest');
     if (!input || !box) return;
     var timer = null, controller = null, lastQuery = '';
@@ -149,7 +156,7 @@
     input.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
     document.addEventListener('click', function (e) { if (!box.contains(e.target) && e.target !== input) hide(); });
     input.addEventListener('focus', function () { if (box.children.length) box.classList.remove('hidden'); });
-  })();
+  });
 
   // ---------- أي فورم POST يتنفذ فوراً من غير ريفرش ----------
   function swapMain(doc) {
@@ -398,7 +405,9 @@
   function showUnlock() {   // المتصفح بيمنع الصوت لحد أول لمسة: نطلب منه يفعّله بضغطة
     if (muted || unlockBtn || !$('#snd') || $('.push-banner')) return;
     unlockBtn = document.createElement('button');
-    unlockBtn.type = 'button'; unlockBtn.className = 'snd-unlock'; unlockBtn.textContent = '🔔 اضغط لتفعيل صوت الإشعارات';
+    unlockBtn.type = 'button'; unlockBtn.className = 'snd-unlock'; unlockBtn.textContent = '🔊';
+    unlockBtn.title = 'اضغط لتفعيل صوت الإشعارات'; unlockBtn.setAttribute('aria-label', unlockBtn.title);
+    setTimeout(hideUnlock, 8000);   // أيقونة صغيرة بتختفي لوحدها؛ أي لمسة في الصفحة بتفعّل الصوت أصلاً
     unlockBtn.addEventListener('click', function () { unlockAudio(); setTimeout(function () { lastDing = 0; ding(); }, 80); hideUnlock(); });
     document.body.appendChild(unlockBtn);
   }
@@ -452,7 +461,7 @@
   }
 
   // ---------- غرفة الدردشة ----------
-  (function chatRoom() {
+  onPage(function chatRoom() {
     var room = $('#chat-room'); if (!room) return;
     var cid = room.getAttribute('data-cid'), rev = parseInt(room.getAttribute('data-rev'), 10) || 0;
     var box = $('#chat-msgs'), busy = false, fails = 0, timer = null;
@@ -464,7 +473,7 @@
     box.addEventListener('scroll', function () { stick = nearBottom(); }, { passive: true });
 
     function poll() {
-      if (busy || !canPoll()) return Promise.resolve();
+      if (busy || !canPoll() || !room.isConnected) return Promise.resolve();
       busy = true;
       return req('/chat/' + cid + '/poll?rev=' + rev, { headers: { Accept: 'application/json' } }).then(function (r) {
         if (r.status === 401) { location.assign('/blocked'); return null; }
@@ -482,7 +491,8 @@
         setChatPill(0);
       }).catch(function () { fails++; }).then(function () { busy = false; });
     }
-    function schedule() {   // أسرع وانت فاتح الدردشة، وبيبطّأ مع الأخطاء والنت الضعيف
+    function schedule() {
+      if (!room.isConnected) return;   // أسرع وانت فاتح الدردشة، وبيبطّأ مع الأخطاء والنت الضعيف
       var base = document.hidden ? 15000 : (slow() ? 6000 : 2500);
       timer = setTimeout(function () { poll().then(schedule); }, jitter(base * Math.min(1 + fails, 6)));
     }
@@ -548,7 +558,7 @@
           box.insertAdjacentHTML('afterbegin', j.html); markImgs(box); box.scrollTop += box.scrollHeight - h;
         }).catch(function () { b.disabled = false; toast('تعذر تحميل الرسائل الأقدم.', 'err'); });
     });
-  })();
+  });
 
 
   // ---------- السلة: استلام / توصيل بيحدّث الإجمالي لحظياً ----------
@@ -573,7 +583,7 @@
 
 
   // ---------- طلب السحب: سحب كل الرصيد + الرصيد المتبقي لحظياً ----------
-  (function withdrawForm() {
+  onPage(function withdrawForm() {
     var amt = $('#wd-amount'), balEl = $('#wd-balance'); if (!amt || !balEl) return;
     var bal = parseInt(balEl.getAttribute('data-balance'), 10) || 0, after = $('#wd-after'), all = $('#wd-all');
     function num(v) { return parseFloat(String(v).replace(/[٠-٩]/g, function (d) { return AR_DIGITS.indexOf(d); }).replace(/,/g, '').replace('٫', '.')); }
@@ -585,7 +595,7 @@
     }
     amt.addEventListener('input', upd);
     if (all) all.addEventListener('click', function () { amt.value = (bal / 100).toFixed(2).replace(/\.00$/, ''); upd(); amt.focus(); });
-  })();
+  });
 
 
   // ---------- إشعارات الجهاز (Web Push): بتوصل حتى لو الموقع أو المتصفح مقفول ----------
@@ -741,11 +751,11 @@
 
 
   // ---------- رسالة الأدمن: خانة الرقم بتظهر لما يختار «حساب محدد» ----------
-  (function broadcastForm() {
+  onPage(function broadcastForm() {
     var sel = $('select[name=audience]'), wrap = $('#onewrap'); if (!sel || !wrap) return;
     function upd() { var one = sel.value === 'one'; wrap.classList.toggle('hidden', !one); var i = $('input', wrap); if (i) i.required = one; }
     sel.addEventListener('change', upd); upd();
-  })();
+  });
 
 
   // ---------- شاشة الإيقاف: عدّاد تنازلي لانتهاء الإيقاف ----------
@@ -762,6 +772,88 @@
       el.textContent = 'باقي ' + fmt(left);
     }
     var iv = setInterval(tick, 1000); tick();
+  })();
+
+
+  // ---------- تنقّل سلس: تحميل مسبق عند اللمس + تبديل المحتوى من غير إعادة تحميل الصفحة ----------
+  (function softNav() {
+    if (!window.fetch || !window.DOMParser || !window.history || !history.pushState) return;
+    var cache = {}, seq = 0, bar = null, FRESH = 8000;
+    var FULL = /^\/(logout|login|register|forgot|reset|blocked|static|media|manifest|sw\.js|agreement|healthz)/;   // دي تحميل كامل
+    var NOPREFETCH = /^\/(chat\/|notifications|order\/)/;   // فتحها بيعلّم الرسائل «اتقرت»: مانحمّلهاش مقدماً
+    function eligible(a) {
+      if (!a || !a.getAttribute('href') || a.target || a.hasAttribute('download') || a.hasAttribute('data-nolive') || a.hasAttribute('data-zoom')) return false;
+      if (a.origin !== location.origin || FULL.test(a.pathname)) return false;
+      if (a.hash && a.pathname === location.pathname && a.search === location.search) return false;
+      return true;
+    }
+    function fetchPage(url) {
+      return req(url, { headers: { Accept: 'text/html' } }).then(function (r) {
+        if (!r.ok || (r.headers.get('content-type') || '').indexOf('text/html') < 0) throw new Error('nav');
+        return r.text().then(function (t) { return { t: t, url: r.url }; });
+      });
+    }
+    function prefetch(a) {
+      if (slow() || !eligible(a) || NOPREFETCH.test(a.pathname)) return;
+      var url = a.href, c = cache[url];
+      if (url === location.href || (c && Date.now() - c.at < FRESH)) return;
+      cache[url] = { at: Date.now(), p: fetchPage(url) };
+      cache[url].p.catch(function () { delete cache[url]; });
+    }
+    function progress(on) {
+      if (on && !bar) { bar = document.createElement('div'); bar.className = 'nav-progress'; document.body.appendChild(bar); }
+      else if (!on && bar) { bar.remove(); bar = null; }
+    }
+    function sameShell(doc) {   // لو شكل الهيكل أو المستخدم أو نسخة الملفات اتغيرت: تحميل كامل
+      function sig(d) {
+        var b = $('#bell', d), sc = $('script[src]', d), css = $('link[rel=stylesheet]', d);
+        return [!!$('.admin-shell', d), !!$('.tabbar', d), b ? b.getAttribute('data-uid') : '', sc ? sc.getAttribute('src') : '', css ? css.getAttribute('href') : ''].join('|');
+      }
+      return !!$('#main', doc) && sig(doc) === sig(document);
+    }
+    function go(url, push) {
+      var my = ++seq, c = cache[url];
+      var p = c && Date.now() - c.at < FRESH ? c.p : fetchPage(url);
+      delete cache[url];
+      var slowTimer = setTimeout(function () { progress(true); }, 120);   // الشريط بيظهر بس لو التحميل طوّل
+      p.then(function (res) {
+        if (my !== seq) return;
+        var doc = parse(res.t);
+        if (!sameShell(doc)) { location.assign(url); return; }
+        var apply = function () {
+          if (push) history.pushState({ soft: 1 }, '', res.url);
+          swapMain(doc);
+          if (push) window.scrollTo(0, 0);
+          pageInits.forEach(function (fn) { try { fn(); } catch (e) { } });
+        };
+        if (document.startViewTransition && !slow()) document.startViewTransition(apply); else apply();
+      }).catch(function () { if (my === seq) location.assign(url); })
+        .then(function () { clearTimeout(slowTimer); if (my === seq) progress(false); });
+    }
+    ['pointerover', 'touchstart'].forEach(function (ev) {
+      document.addEventListener(ev, function (e) { var a = e.target.closest && e.target.closest('a'); if (a) prefetch(a); }, { passive: true });
+    });
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a'); if (!a || !eligible(a)) return;
+      e.preventDefault(); go(a.href, true);
+    });
+    document.addEventListener('submit', function (e) {   // البحث والفلاتر (GET) بنفس السلاسة
+      var f = e.target; if (e.defaultPrevented || f.hasAttribute('data-nolive') || (f.getAttribute('method') || 'get').toLowerCase() !== 'get') return;
+      var u = new URL(f.getAttribute('action') || location.pathname, location.href);
+      if (u.origin !== location.origin || FULL.test(u.pathname)) return;
+      u.search = new URLSearchParams(new FormData(f)).toString();
+      e.preventDefault(); go(u.href, true);
+    });
+    var lastPath = location.pathname + location.search;
+    var origPush = history.pushState.bind(history);
+    window.addEventListener('popstate', function () {
+      var now = location.pathname + location.search;
+      if (now === lastPath) return;   // تغيير الـ # بس
+      go(location.href, false);
+    });
+    history.pushState = function (st, t, url) { origPush(st, t, url); lastPath = location.pathname + location.search; };
+    window.addEventListener('popstate', function () { lastPath = location.pathname + location.search; });
   })();
 
 })();

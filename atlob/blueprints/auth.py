@@ -1,7 +1,7 @@
 import hashlib
 import time
 
-from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
+from flask import abort, Blueprint, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import security as sec
@@ -17,6 +17,14 @@ bp = Blueprint("auth", __name__)
 _DUMMY = generate_password_hash("dummy-password-1")
 
 
+@bp.before_request
+def _honeypot():
+    """حقل مخفي: البني آدم مابيشوفوش، والبوت اللي بيملا كل الحقول بيتكشف."""
+    if request.method == "POST" and request.form.get("website"):
+        sec.audit("bot_blocked", request.path)
+        abort(400)
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.user:
@@ -27,6 +35,7 @@ def login():
         key = (sec.client_ip(), phone)
         if (sec.login_limiter.blocked(key) or sec.login_limiter.blocked(("ip", sec.client_ip()))
                 or sec.phone_limiter.blocked(phone)):
+            sec.alert_bruteforce(phone)
             flash("محاولات كتير غلط. استنى 15 دقيقة وحاول تاني.", "error")
             return render_template("common/login.html"), 429
         db = get_db()
@@ -49,8 +58,9 @@ def login():
                 return render_template("common/blocked.html", b=sec.block_info(fresh))
         if user and ok and user["is_active"]:
             sec.login_limiter.reset(key)
-            sec.login_user(user["id"])
-            sec.audit("login_ok", user["role"], user["id"])
+            sec.login_user(user["id"], remember=request.form.get("remember") == "1")
+            sec.note_device(user["id"])
+            sec.audit("login_ok", user["role"] + (" +remember" if request.form.get("remember") == "1" else ""), user["id"])
             return redirect(sec.safe_next(request.args.get("next"), sec.home_for(user["role"])))
         sec.login_limiter.hit(key)
         sec.login_limiter.hit(("ip", sec.client_ip()))
@@ -124,7 +134,7 @@ def register():
                 if role == "store":
                     from .. import cache
                     cache.bump("stores")
-                sec.login_user(cur.lastrowid)
+                sec.login_user(cur.lastrowid, remember=True)
                 flash("أهلاً بيك في اطلب القنطرة! تم إنشاء حسابك.", "ok")
                 return redirect(sec.home_for(role))
             except Exception as e:  # الرقم مكرر
@@ -149,6 +159,33 @@ def blocked():
 @bp.route("/agreement")
 def agreement():
     return render_template("common/agreement.html", national_id=OWNER_NATIONAL_ID)
+
+
+@bp.route("/security")
+@sec.login_required()
+def my_security():
+    """أمان حسابي: حالة الجهاز المحفوظ + الخروج من كل الأجهزة."""
+    from datetime import datetime, timezone
+    left = None
+    if session.get("rm"):
+        from ..config import REMEMBER_IDLE_ADMIN, REMEMBER_IDLE_USER, REMEMBER_MAX_ADMIN, REMEMBER_MAX_USER
+        adm = g.user["role"] == "admin"
+        idle, mx = (REMEMBER_IDLE_ADMIN, REMEMBER_MAX_ADMIN) if adm else (REMEMBER_IDLE_USER, REMEMBER_MAX_USER)
+        left = int(min(mx - (time.time() - session.get("iat", 0)), idle) // 86400)
+    return render_template("common/security.html", remembered=bool(session.get("rm")), days_left=left)
+
+
+@bp.route("/logout-all", methods=["POST"])
+@sec.login_required()
+def logout_all():
+    """بيقفل الجلسة على كل الأجهزة (لو حد غيرك دخل أو ضاع منك جهاز)."""
+    db = get_db()
+    with tx(db):
+        db.execute("UPDATE users SET sess_ver = sess_ver + 1 WHERE id=?", (g.user["id"],))
+        sec.audit("logout_all")
+    session.clear()
+    flash("تم تسجيل الخروج من كل الأجهزة. سجّل دخول تاني.", "ok")
+    return redirect(url_for("auth.login"))
 
 
 @bp.route("/logout", methods=["POST"])

@@ -77,7 +77,7 @@ def init_db(app):
     # المتجر الجديد بيقدّم طلب للأدمن (pending) ولا يدخل إلا بعد الموافقة؛ الحسابات القديمة تفضل approved
     for col, ddl in (("approval", "TEXT NOT NULL DEFAULT 'approved'"), ("terms_at", "TEXT"), ("featured", "INTEGER NOT NULL DEFAULT 0"), ("service_name", "TEXT NOT NULL DEFAULT ''"),
                      ("suspended_until", "TEXT"), ("ban_reason", "TEXT NOT NULL DEFAULT ''"), ("banned", "INTEGER NOT NULL DEFAULT 0"),
-                     ("last_seen", "INTEGER NOT NULL DEFAULT 0")):
+                     ("last_seen", "INTEGER NOT NULL DEFAULT 0"), ("sess_ver", "INTEGER NOT NULL DEFAULT 0")):
         if col not in cols:
             con.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
     # التوصيل: المطعم بيحدد هل بيوصّل وقيمة التوصيل، والعميل بيختار استلام أو توصيل لكل طلب
@@ -101,6 +101,15 @@ def init_db(app):
     if "order_id" not in ccols:  # الشكوى مربوطة بطلب
         con.execute("ALTER TABLE complaints ADD COLUMN order_id INTEGER REFERENCES orders(id)")
     con.execute("CREATE INDEX IF NOT EXISTS idx_users_approval ON users(role, approval)")
+    # إحصائيات وصول الرسائل: كام جهاز استلم فعلاً، وكام اتفتحت
+    for tbl in ("broadcasts", "releases"):
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({tbl})")}
+        for col in ("push_users", "push_ok", "push_fail"):
+            if col not in have:
+                con.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
+    if "ref" not in {r[1] for r in con.execute("PRAGMA table_info(notifications)")}:
+        con.execute("ALTER TABLE notifications ADD COLUMN ref INTEGER")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notif_ref ON notifications(kind, ref) WHERE ref IS NOT NULL")
     con.execute("CREATE INDEX IF NOT EXISTS idx_users_seen ON users(last_seen) WHERE last_seen > 0")
     con.execute("CREATE INDEX IF NOT EXISTS idx_users_susp ON users(suspended_until) WHERE suspended_until IS NOT NULL")
     con.execute("CREATE INDEX IF NOT EXISTS idx_topups_from ON topups(from_number)")

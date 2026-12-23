@@ -105,10 +105,15 @@ def _send_all(app, items):
                 continue  # المعاملة اتلغت: مفيش إشعار
             if not con.execute("SELECT 1 FROM users WHERE id=? AND is_active=1", (user_id,)).fetchone():
                 continue  # حساب موقوف/محظور: مفيش إشعارات جهاز
-            data = json.dumps(payload, ensure_ascii=False)
+            stat = payload.get("stat")   # ("broadcasts"|"releases", id): نحسب كام جهاز استلم فعلاً
+            data = json.dumps({k: v for k, v in payload.items() if k != "stat"}, ensure_ascii=False)
             only_active = 0 if payload.get("kind") == "reset" else 1   # لينك الاستعادة بيوصل حتى للجهاز اللي عمل خروج
             for s in con.execute("SELECT id, endpoint, p256dh, auth FROM push_subs WHERE user_id=? AND (logged_out=0 OR ?=0)", (user_id, only_active)).fetchall():
-                _one(app, con, priv, subject, s, data)
+                ok_ = _one(app, con, priv, subject, s, data)
+                if stat and stat[0] in ("broadcasts", "releases"):
+                    col = "push_ok" if ok_ else "push_fail"
+                    con.execute(f"UPDATE {stat[0]} SET {col} = {col} + 1 WHERE id=?", (int(stat[1]),))
+                    con.commit()
     except Exception:
         log.exception("push: send failed")
     finally:
@@ -122,6 +127,7 @@ def _one(app, con, priv, subject, s, data):
                 ttl=86400, timeout=8, headers={"Urgency": "high"})
         con.execute("UPDATE push_subs SET last_ok=datetime('now') WHERE id=?", (s["id"],))
         con.commit()
+        return True
     except Exception as e:
         status = getattr(getattr(e, "response", None), "status_code", None)
         if status in (404, 410):   # الاشتراك اتلغى من المتصفح/الجهاز
@@ -129,8 +135,9 @@ def _one(app, con, priv, subject, s, data):
             con.commit()
         else:
             log.warning("push: %s -> %s %s", s["endpoint"][:60], status, e)
+        return False
 
 
-def build_payload(title, body, url="", kind="info", tag=None, notif_id=None):
+def build_payload(title, body, url="", kind="info", tag=None, notif_id=None, stat=None):
     return {"title": (title or "اطلب القنطرة")[:100], "body": (body or "")[:BODY_MAX], "url": url or "/",
             "kind": kind, "tag": tag or (f"n-{notif_id}" if notif_id else "atlob"), "ts": 0}

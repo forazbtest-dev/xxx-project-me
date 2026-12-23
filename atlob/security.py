@@ -9,7 +9,8 @@ from urllib.parse import urlparse
 from flask import abort, flash, g, redirect, request, session, url_for
 from markupsafe import Markup
 
-from .config import ADMIN_IDLE_SECONDS, SESSION_MAX_SECONDS, USER_IDLE_SECONDS
+from .config import (ADMIN_IDLE_SECONDS, REMEMBER_IDLE_ADMIN, REMEMBER_IDLE_USER, REMEMBER_MAX_ADMIN, REMEMBER_MAX_USER,
+                     SESSION_MAX_SECONDS, USER_IDLE_SECONDS)
 from .db import get_db, tx
 
 
@@ -106,10 +107,14 @@ def load_user():
                 session.clear()
             return
         now = time.time()
-        idle = ADMIN_IDLE_SECONDS if row and row["role"] == "admin" else USER_IDLE_SECONDS
-        # لو الباسورد اتغيّر، أو الجلسة خملت/عدّى عمرها الأقصى، تتقفل
-        if (row and session.get("pv") == pw_stamp(row["password_hash"])
-                and now - session.get("ts", 0) <= idle and now - session.get("iat", 0) <= SESSION_MAX_SECONDS):
+        adm = bool(row and row["role"] == "admin")
+        if session.get("rm"):   # جهاز محفوظ: صلاحية أطول (والأدمن أشد)
+            idle, maxlife = (REMEMBER_IDLE_ADMIN, REMEMBER_MAX_ADMIN) if adm else (REMEMBER_IDLE_USER, REMEMBER_MAX_USER)
+        else:
+            idle, maxlife = (ADMIN_IDLE_SECONDS if adm else USER_IDLE_SECONDS), SESSION_MAX_SECONDS
+        # لو الباسورد اتغيّر، أو «خروج من كل الأجهزة» اتعمل، أو الجلسة خملت/عدّى عمرها الأقصى، تتقفل
+        if (row and session.get("pv") == pw_stamp(row["password_hash"]) and session.get("sv", 0) == (row["sess_ver"] or 0)
+                and now - session.get("ts", 0) <= idle and now - session.get("iat", 0) <= maxlife):
             g.user = row
             if now - (row["last_seen"] or 0) > 45:   # «متصل الآن» للأدمن: كتابة واحدة كل 45 ثانية لكل مستخدم
                 try:
@@ -155,12 +160,14 @@ def pw_stamp(password_hash: str) -> str:
     return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
 
 
-def login_user(user_id: int):
-    row = get_db().execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+def login_user(user_id: int, remember: bool = False):
+    row = get_db().execute("SELECT password_hash, sess_ver FROM users WHERE id = ?", (user_id,)).fetchone()
     session.clear()  # منع session fixation
     session["pv"] = pw_stamp(row["password_hash"])
+    session["sv"] = row["sess_ver"] or 0
     session["iat"] = session["ts"] = int(time.time())
-    session.permanent = True
+    session["rm"] = 1 if remember else 0
+    session.permanent = bool(remember)   # من غير «تذكرني»: الكوكي بيروح بقفل المتصفح
     session["uid"] = user_id
     session["_csrf"] = secrets.token_urlsafe(32)
 
@@ -279,3 +286,48 @@ def add_security_headers(resp):
     if g.get("user") is not None and not request.path.startswith(("/static/", "/media/products/", "/media/chat/")):
         resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+# ---------------- تنبيهات الحماية ----------------
+bruteforce_alert_limiter = RateLimiter(limit=1, window=60 * 60)   # تنبيه واحد للأدمن في الساعة لكل رقم
+
+
+def device_label(ua: str) -> str:
+    system = next((n for k, n in (("iPhone", "آيفون"), ("iPad", "آيباد"), ("Android", "أندرويد"), ("Windows", "ويندوز"), ("Mac OS", "ماك"), ("Linux", "لينكس")) if k in ua), "جهاز غير معروف")
+    browser = next((n for k, n in (("Edg", "Edge"), ("SamsungBrowser", "Samsung"), ("Firefox", "Firefox"), ("Chrome", "Chrome"), ("Safari", "Safari")) if k in ua), "متصفح")
+    return f"{system} · {browser}"
+
+
+def note_device(user_id: int):
+    """بعد دخول بكلمة السر: لو الجهاز جديد على الحساب (وله أجهزة قبل كده) نبعتله تنبيه."""
+    import hashlib
+    import re
+
+    from .notify import notify
+    ua = (request.headers.get("User-Agent") or "")[:300]
+    # من غير أرقام الإصدارات عشان تحديث المتصفح مايتحسبش جهاز جديد
+    digest = hashlib.sha256(re.sub(r"[0-9._]+", "", ua).encode()).hexdigest()[:32]
+    db = get_db()
+    with tx(db):
+        known = {r[0] for r in db.execute("SELECT ua_hash FROM login_devices WHERE user_id=?", (user_id,))}
+        db.execute("""INSERT INTO login_devices (user_id, ua_hash, label) VALUES (?,?,?)
+                      ON CONFLICT(user_id, ua_hash) DO UPDATE SET last_seen=strftime('%Y-%m-%d %H:%M:%S','now')""",
+                   (user_id, digest, device_label(ua)))
+        db.execute("""DELETE FROM login_devices WHERE user_id=? AND rowid NOT IN
+                      (SELECT rowid FROM login_devices WHERE user_id=? ORDER BY last_seen DESC, rowid DESC LIMIT 10)""", (user_id, user_id))
+        if known and digest not in known:
+            notify(db, user_id, "🔐 تسجيل دخول من جهاز جديد",
+                   f"{device_label(ua)} · لو مش انت: غيّر كلمة السر وسجّل خروج من كل الأجهزة.", "/security", "security")
+            audit("new_device", device_label(ua), user_id)
+
+
+def alert_bruteforce(phone: str):
+    """محاولات دخول غلط كتير على رقم واحد: ننبّه الأدمن (مرة في الساعة) ونسجّل الحدث."""
+    from .notify import notify_admins
+    if not phone or bruteforce_alert_limiter.blocked(phone):
+        return
+    bruteforce_alert_limiter.hit(phone)
+    db = get_db()
+    with tx(db):
+        notify_admins(db, "🚨 محاولات دخول مشبوهة", f"محاولات غلط متكررة على الرقم {phone} من IP {client_ip()}. الدخول اتقفل مؤقتاً.", "/admin/audit", "security")
+        audit("bruteforce", phone)

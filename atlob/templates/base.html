@@ -21,6 +21,7 @@
 </div>
 <div class="as-group"><h3>🛡️ النظام</h3>
   <a href="{{ url_for('admin.audit_log') }}">السجل الأمني</a>
+  <a href="{{ url_for('auth.my_security') }}">🔐 أمان حسابي</a>
   <a href="{{ url_for('admin.settings') }}">الإعدادات</a>
 </div>
 {% endmacro %}
@@ -87,7 +88,7 @@
 {% if me and me.role == 'admin' %}</div>{% endif %}
 <div id="toasts" class="toasts" aria-live="polite" role="status"></div>
 {% if me %}
-<nav class="tabbar" aria-label="التنقل السريع">
+<nav class="tabbar{{ ' admin-tabs' if me.role == 'admin' }}" aria-label="التنقل السريع">
   {% if me.role == 'admin' %}
     <a href="{{ url_for('admin.dashboard') }}"><span class="ti">📊</span><span>الإحصائيات</span></a>
     <a href="{{ url_for('admin.users') }}"><span class="ti">👥</span><span>المستخدمين</span></a>
@@ -106,6 +107,7 @@
         <a href="{{ url_for('shop.offers') }}">🔥 العروض</a>
         <a href="{{ url_for('common.complaints') }}">📝 الشكاوى</a>
         <a href="{{ url_for('common.notifications') }}">🔔 الإشعارات</a>
+        <a href="{{ url_for('auth.my_security') }}">🔐 أمان حسابي</a>
         <a href="{{ url_for('auth.agreement') }}">📜 الإقرار</a>
       </div></details>
   {% else %}
@@ -120,6 +122,7 @@
         <a href="{{ url_for('store.menu_images') }}">📋 منيو بالصور</a>
         <a href="{{ url_for('common.complaints') }}">📝 الشكاوى</a>
         <a href="{{ url_for('common.notifications') }}">🔔 الإشعارات</a>
+        <a href="{{ url_for('auth.my_security') }}">🔐 أمان حسابي</a>
         <a href="{{ url_for('auth.agreement') }}">📜 الإقرار</a>
       </div></details>
   {% endif %}

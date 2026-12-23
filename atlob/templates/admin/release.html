@@ -15,10 +15,17 @@
   </section>
   <section>
     <h2>الإصدارات السابقة</h2>
+    <div data-region="rel-history">
     {% for r in history %}
     <article class="card"><div class="between"><strong>الإصدار {{ r.version }}</strong><span class="small muted">{{ r.created_at | dt }}</span></div>
-      {% if r.notes %}<p>{{ r.notes }}</p>{% endif %}<p class="small muted">وصل لـ {{ r.recipients }} مستخدم · بواسطة {{ r.admin_name }}</p></article>
+      {% if r.notes %}<p>{{ r.notes }}</p>{% endif %}      <div class="reach" aria-label="إحصائيات الوصول">
+        <span class="rc"><strong>{{ r.recipients }}</strong> وصلت داخل الموقع</span>
+        <span class="rc"><strong>{{ r.push_ok }}</strong> جهاز استلم إشعار الجهاز <small class="muted">({{ r.push_users }} مستخدم مفعّل الإشعارات{{ ('، ' ~ r.push_fail ~ ' فشل') if r.push_fail else '' }})</small></span>
+        <span class="rc"><strong>{{ r.opened }}</strong> فتحوها <small class="muted">({{ ((r.opened * 100 / r.recipients) | round | int) if r.recipients else 0 }}%)</small></span>
+      </div>
+<p class="small muted">بواسطة {{ r.admin_name }}</p></article>
     {% else %}<p class="muted">لسه ما أعلنتش أي إصدار.</p>{% endfor %}
+    </div>
   </section>
 </div>
 {% endblock %}

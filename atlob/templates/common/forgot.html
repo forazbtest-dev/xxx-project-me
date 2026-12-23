@@ -26,6 +26,7 @@
     <p class="muted">اكتب رقم موبايلك. لو الحساب عميل أو متجر، الإدارة هتراجع الطلب، وأول ما توافق بيوصلك لينك الاستعادة تلقائياً كإشعار على جهازك (لو كنت مفعّل الإشعارات)، أو هتتواصل معاك. ولو الحساب أدمن، هنتأكد من الرقم وبعدها نطلب رمز Google Authenticator.</p>
     <form method="post" data-nolive novalidate>
       {{ csrf_field() }}<input type="hidden" name="step" value="phone">
+      <div class="hp" aria-hidden="true"><label>لا تملأ هذا الحقل<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
       <label>رقم الموبايل
         <input name="phone" type="tel" inputmode="numeric" placeholder="01012345678" required maxlength="20" autocomplete="username">
       </label>

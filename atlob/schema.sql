@@ -280,3 +280,12 @@ CREATE TABLE IF NOT EXISTS releases (
   recipients INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now'))
 );
+
+-- الأجهزة اللي سبق وسجّل منها المستخدم دخول: عشان ننبّهه لو دخول من جهاز جديد
+CREATE TABLE IF NOT EXISTS login_devices (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ua_hash TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  last_seen TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now')),
+  PRIMARY KEY (user_id, ua_hash)
+);

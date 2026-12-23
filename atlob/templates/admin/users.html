@@ -28,6 +28,7 @@
       <td class="actions">
         {% if role == 'store' and u.is_active %}<form method="post" action="{{ url_for('admin.feature_user', uid=u.id) }}" data-nolive>{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}"><button class="btn btn-sm {{ '' if u.featured else 'btn-ghost' }}" type="submit">{{ '⭐ إلغاء الترشيح' if u.featured else '☆ رشّح للناس' }}</button></form>{% endif %}
         {% if u.is_active %}
+        <form method="post" action="{{ url_for('admin.force_logout', uid=u.id) }}" data-nolive data-confirm="إخراج «{{ u.name }}» من كل أجهزته؟">{{ csrf_field() }}<input type="hidden" name="next" value="{{ current_path }}"><button class="btn btn-sm btn-ghost" type="submit" title="يقفل كل جلساته على كل الأجهزة">🚪 خروج إجباري</button></form>
         <details class="susp">
           <summary class="btn btn-ghost btn-sm">⏸ إيقاف / حظر</summary>
           <form method="post" action="{{ url_for('admin.suspend_user', uid=u.id) }}" class="susp-panel" data-nolive data-confirm="تأكيد تنفيذ الإجراء على «{{ u.name }}»؟ الحساب هيتقفل فوراً.">

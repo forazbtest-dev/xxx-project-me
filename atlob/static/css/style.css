@@ -655,3 +655,63 @@ td.actions{align-items:flex-start}
 .live-card strong{color:#1f9d66}
 .dot-live{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1f9d66;margin-inline-end:4px;box-shadow:0 0 0 0 rgba(31,157,102,.5);animation:livepulse 1.8s infinite}
 @keyframes livepulse{70%{box-shadow:0 0 0 8px rgba(31,157,102,0)}100%{box-shadow:0 0 0 0 rgba(31,157,102,0)}}
+
+/* إحصائيات وصول الرسائل */
+.reach{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.reach .rc{background:#f4f9f8;border:1px solid #d6e8e5;border-radius:10px;padding:6px 10px;font-size:.88rem}
+.reach .rc strong{font-size:1.1rem;color:var(--primary-d);margin-inline-end:4px}
+
+/* ===== إصلاحات من فحص الشاشات بمتصفح حقيقي ===== */
+[hidden]{display:none!important}                           /* العدّادات الصفرية كانت بتظهر */
+.card{content-visibility:visible}                          /* كان بيعمل قفزات وتقل وانت بتسكرول */
+.product .addrow .btn{white-space:nowrap;padding-inline:10px}
+.product .addrow .qty{width:54px;flex:none}
+@media(max-width:760px){                                    /* الفلاتر في سطر واحد بيتسحب بدل ما تاخد نص الشاشة */
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;overscroll-behavior-x:contain}
+  .chips::-webkit-scrollbar{display:none}
+  .chips .chip{flex:none;white-space:nowrap}
+}
+.snd-unlock{inset-inline:auto 12px;width:46px;height:46px;max-width:none;padding:0;margin:0;font-size:1.25rem;box-shadow:0 4px 14px rgba(0,0,0,.22)}
+.admin-shell .stats{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.as-group{margin-bottom:6px}
+.as-group a{padding:6px 10px;font-size:.9rem}
+.as-group h3{padding-top:2px}
+@media(min-width:761px){
+  td.actions{display:table-cell;white-space:nowrap;vertical-align:middle}
+  td.actions>*{display:inline-block;vertical-align:middle;margin-inline-end:6px}
+  td.actions details[open]{display:block;white-space:normal}
+}
+.wrap,.admin-shell,.admin-shell>main,main>*,.grid>*,.grid-2>*{min-width:0}   /* محتوى في سطر واحد مايوسّعش الصفحة */
+@media(max-width:999px){.admin-shell.wrap{width:100%;max-width:100%;box-sizing:border-box}}
+
+/* الأدمن: الشريط الجانبي من 1000px، وتحتها (تابلت وموبايل) شريط سفلي + جداول على شكل كروت */
+@media(min-width:761px) and (max-width:999px){
+  .tabbar.admin-tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset-inline:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:4px 12% calc(4px + env(safe-area-inset-bottom))}
+  .tabbar.admin-tabs>a,.tabbar.admin-tabs summary{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;min-height:54px;font-size:.78rem;font-weight:600;color:var(--muted);text-decoration:none;border-radius:12px;list-style:none;cursor:pointer}
+  .tabbar.admin-tabs summary::-webkit-details-marker{display:none}
+  .tabbar.admin-tabs .ti{font-size:1.35rem}
+  .tabbar.admin-tabs a[aria-current=page]{color:var(--primary-d);background:#e8f1ef}
+  .tabbar.admin-tabs .apill{position:absolute;top:2px;inset-inline-end:calc(50% - 30px)}
+  .tabbar.admin-tabs .more-menu{position:absolute;bottom:calc(100% + 8px);inset-inline-end:12%;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+  main.has-tabs{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+@media(min-width:761px) and (max-width:1279px){
+  .admin-shell .table-wrap{overflow:visible}
+  .admin-shell .table-wrap table,.admin-shell .table-wrap tbody,.admin-shell .table-wrap td{display:block;width:100%}
+  .admin-shell .table-wrap tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+  .admin-shell .table-wrap thead{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+  .admin-shell .table-wrap tr{display:block;border:1px solid var(--line);border-radius:12px;padding:6px 12px;background:#fff}
+  .admin-shell .table-wrap td{display:flex;justify-content:space-between;align-items:center;gap:14px;border:0;border-bottom:1px dashed var(--line);padding:7px 0;white-space:normal;text-align:end}
+  .admin-shell .table-wrap td:last-child{border-bottom:0}
+  .admin-shell .table-wrap td::before{content:attr(data-label);color:var(--muted);font-weight:600;font-size:.84rem;flex:none}
+  .admin-shell .table-wrap td:not([data-label])::before{content:none}
+  .admin-shell td.actions{flex-wrap:wrap}
+  .admin-shell .table-wrap td[colspan]{grid-column:1/-1}
+}
+.admin-shell.wrap{max-width:1500px}
+@media(min-width:1280px){td.actions{white-space:normal;min-width:280px;line-height:2.6}.admin-shell .table-wrap td,.admin-shell .table-wrap th{padding-inline:8px}}
+
+/* شريط تقدّم التنقّل السلس + فخ البوتات */
+.nav-progress{position:fixed;top:0;inset-inline:0;height:3px;z-index:100;background:linear-gradient(90deg,transparent,var(--primary),transparent) 0 0/50% 100% no-repeat;animation:navp .9s linear infinite}
+@keyframes navp{from{background-position:150% 0}to{background-position:-100% 0}}
+.hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
