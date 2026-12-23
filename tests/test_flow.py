@@ -1303,5 +1303,9 @@ cafe.get("/store/"); cafe.get("/store/")
 with app.app_context():
     ok(get_db().execute("SELECT last_seen FROM users WHERE phone='01044441001'").fetchone()[0] == _w0, "النبض مابيتكتبش مع كل طلب (مرة كل 45 ثانية بس)")
 
+
+_css = Path("atlob/static/css/style.css") if False else __import__("pathlib").Path("atlob/static/css/style.css")
+ok(not re.search(r"(left|right|inset-inline-(start|end)):\s*-\d{3,}px", _css.read_text(encoding="utf-8")), "مفيش عناصر مزاحة برّا الشاشة (كانت بتوسّع صفحة الدخول في العربي)")
+
 print("\n" + ("كل الاختبارات نجحت ✅" if not ok.failed else f"{ok.failed} اختبار فشل ❌"))
 sys.exit(1 if ok.failed else 0)

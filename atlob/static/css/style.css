@@ -474,7 +474,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:400px){
-  .brand span{display:none}
+  .bar:has(.userbox) .brand span{display:none}
   .userbox{gap:5px}
   .snd{width:30px;height:30px}
   .bell{padding:2px 5px}
@@ -714,4 +714,6 @@ td.actions{align-items:flex-start}
 /* شريط تقدّم التنقّل السلس + فخ البوتات */
 .nav-progress{position:fixed;top:0;inset-inline:0;height:3px;z-index:100;background:linear-gradient(90deg,transparent,var(--primary),transparent) 0 0/50% 100% no-repeat;animation:navp .9s linear infinite}
 @keyframes navp{from{background-position:150% 0}to{background-position:-100% 0}}
-.hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
+.hp{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none}   /* من غير إزاحة: في RTL الإزاحة الكبيرة بتوسّع الصفحة */
+body{overflow-x:clip}   /* شبكة أمان: مفيش تمرير أفقي للصفحة كلها (الجداول ليها تمريرها الخاص) */
+.auth form .check,form .check{margin-bottom:12px}
