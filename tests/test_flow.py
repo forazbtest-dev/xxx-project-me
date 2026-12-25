@@ -576,7 +576,7 @@ rs = nc.get("/sw.js")
 ok(rs.status_code == 200 and rs.headers.get("Service-Worker-Allowed") == "/" and "no-cache" in rs.headers["Cache-Control"], "Service Worker متقدّم من الجذر ومابيتخزنش")
 css_url = re.search(r'href="(/static/(?:dist/style\.min|css/style)\.css[^"]*)"', nc.get("/home").get_data(as_text=True)).group(1)
 c1 = nc.get(css_url, headers={"Accept-Encoding": "gzip"}); c2 = nc.get(css_url, headers={"Accept-Encoding": "gzip"})
-ok(c1.headers.get("Content-Encoding") == "gzip" and c1.data == c2.data and len(c1.data) < 12000, "ملف CSS مضغوط ومتخزّن بعد الضغط")
+ok(c1.headers.get("Content-Encoding") == "gzip" and c1.data == c2.data and len(c1.data) < 16000, "ملف CSS مضغوط ومتخزّن بعد الضغط")
 import hashlib as _hl
 _sd = Path("atlob/static") if "Path" in dir() else None
 from pathlib import Path as _P

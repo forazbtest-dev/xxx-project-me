@@ -94,7 +94,7 @@
 
   // ---------- تحديث الهيدر (السلة والرصيد) من صفحة جديدة ----------
   function syncHeader(doc) {
-    ['.cart-pill', '#balance', '#bell-pill', '.chat-pill', '.apill'].forEach(function (sel) {
+    ['.cart-pill', '#balance', '.balance-val', '.bell-pill', '.chat-pill', '.apill'].forEach(function (sel) {
       var as = $$(sel), bs = $$(sel, doc);
       as.forEach(function (a, i) { var b = bs[i]; if (a && b && a.textContent !== b.textContent) { a.textContent = b.textContent; a.hidden = b.hidden; } });
     });
@@ -173,7 +173,7 @@
     labelTables(cm); enhancePw(cm); markImgs(cm); cartTotals();
     baseTitle = (doc.title || document.title).replace(/^\(\d+\)\s*/, '');
     document.title = baseTitle;
-    var bp = $('#bell-pill'); if (bp && !bp.hidden) document.title = '(' + bp.textContent + ') ' + baseTitle;
+    var bp = $('.bell-pill'); if (bp && !bp.hidden) document.title = '(' + bp.textContent + ') ' + baseTitle;
     syncHeader(doc);
     return true;
   }
@@ -273,8 +273,7 @@
   var bell = $('#bell');
   var baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
   function setBell(n) {
-    var p = $('#bell-pill'); if (!p) return;
-    p.textContent = n; p.hidden = !n;
+    $$('.bell-pill').forEach(function (p) { p.textContent = n; p.hidden = !n; });
     document.title = (n ? '(' + n + ') ' : '') + baseTitle;
   }
   var pushOn = false, pollNotifNow = function () {};
@@ -438,11 +437,17 @@
       });
     } catch (e) {}
   }
-  var sndBtn = $('#snd');
-  function paintSnd() { if (sndBtn) { sndBtn.textContent = muted ? '🔕' : '🔔'; sndBtn.setAttribute('aria-pressed', muted ? 'true' : 'false'); sndBtn.title = muted ? 'الصوت مقفول' : 'الصوت شغال'; } }
+  function paintSnd() {   // زرار الصوت موجود في الهيدر (كمبيوتر) وفي قايمة «المزيد» (موبايل)
+    $$('.snd').forEach(function (b) {
+      var icon = muted ? '🔕' : '🔔';
+      b.textContent = b.classList.contains('acct-btn') ? icon + (muted ? ' الصوت مقفول' : ' الصوت شغال') : icon;
+      b.setAttribute('aria-pressed', muted ? 'true' : 'false'); b.title = muted ? 'الصوت مقفول' : 'الصوت شغال';
+    });
+  }
   paintSnd();
-  if (sndBtn) sndBtn.addEventListener('click', function () {
-    muted = !muted; try { localStorage.setItem('atlob-mute', muted ? '1' : '0'); } catch (e) {}
+  document.addEventListener('click', function (e) {
+    if (!(e.target.closest && e.target.closest('.snd'))) return;
+    muted = !muted; try { localStorage.setItem('atlob-mute', muted ? '1' : '0'); } catch (err) {}
     paintSnd(); if (!muted) { unlockAudio(); setTimeout(ding, 60); }
   });
   function setChatPill(n) { if (typeof n !== 'number') return; $$('.chat-pill').forEach(function (p) { p.textContent = n; p.hidden = !n; }); }
